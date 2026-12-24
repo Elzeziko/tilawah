@@ -5,6 +5,7 @@ import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-au
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useFonts } from 'expo-font';
+import { requireOptionalNativeModule } from 'expo';
 import { Tajawal_500Medium } from '@expo-google-fonts/tajawal/500Medium';
 import { Tajawal_800ExtraBold } from '@expo-google-fonts/tajawal/800ExtraBold';
 import { Amiri_700Bold } from '@expo-google-fonts/amiri/700Bold';
@@ -12,6 +13,22 @@ import { Cairo_500Medium } from '@expo-google-fonts/cairo/500Medium';
 import { Cairo_800ExtraBold } from '@expo-google-fonts/cairo/800ExtraBold';
 import { Almarai_400Regular } from '@expo-google-fonts/almarai/400Regular';
 import { Almarai_800ExtraBold } from '@expo-google-fonts/almarai/800ExtraBold';
+import { Changa_500Medium } from '@expo-google-fonts/changa/500Medium';
+import { Changa_800ExtraBold } from '@expo-google-fonts/changa/800ExtraBold';
+import { ElMessiri_500Medium } from '@expo-google-fonts/el-messiri/500Medium';
+import { ElMessiri_700Bold } from '@expo-google-fonts/el-messiri/700Bold';
+import { ReemKufi_500Medium } from '@expo-google-fonts/reem-kufi/500Medium';
+import { ReemKufi_700Bold } from '@expo-google-fonts/reem-kufi/700Bold';
+import { NotoKufiArabic_500Medium } from '@expo-google-fonts/noto-kufi-arabic/500Medium';
+import { NotoKufiArabic_800ExtraBold } from '@expo-google-fonts/noto-kufi-arabic/800ExtraBold';
+import { IBMPlexSansArabic_500Medium } from '@expo-google-fonts/ibm-plex-sans-arabic/500Medium';
+import { IBMPlexSansArabic_700Bold } from '@expo-google-fonts/ibm-plex-sans-arabic/700Bold';
+import { ScheherazadeNew_500Medium } from '@expo-google-fonts/scheherazade-new/500Medium';
+import { ScheherazadeNew_700Bold } from '@expo-google-fonts/scheherazade-new/700Bold';
+import { ArefRuqaa_400Regular } from '@expo-google-fonts/aref-ruqaa/400Regular';
+import { ArefRuqaa_700Bold } from '@expo-google-fonts/aref-ruqaa/700Bold';
+import { Lateef_500Medium } from '@expo-google-fonts/lateef/500Medium';
+import { Lateef_800ExtraBold } from '@expo-google-fonts/lateef/800ExtraBold';
 
 let FS = null;
 try { if (Platform.OS !== 'web') FS = require('expo-file-system'); } catch (e) {}
@@ -20,6 +37,9 @@ try { Loc = require('expo-location'); } catch (e) {}
 
 let N = null;
 try { if (Platform.OS !== 'web') { N = require('expo-notifications'); N.setNotificationHandler({ handleNotification: async (n) => { const test = !!n.request.content.data?.test; return { shouldShowBanner: test, shouldShowList: true, shouldPlaySound: test, shouldSetBadge: false }; } }); } } catch (e) { N = null; }
+
+// الوحدة المحلية modules/prayer-notif (أندرويد فقط)
+const Live = Platform.OS === 'android' ? requireOptionalNativeModule('PrayerNotif') : null;
 
 const SURAHS = 'الفاتحة,البقرة,آل عمران,النساء,المائدة,الأنعام,الأعراف,الأنفال,التوبة,يونس,هود,يوسف,الرعد,إبراهيم,الحجر,النحل,الإسراء,الكهف,مريم,طه,الأنبياء,الحج,المؤمنون,النور,الفرقان,الشعراء,النمل,القصص,العنكبوت,الروم,لقمان,السجدة,الأحزاب,سبأ,فاطر,يس,الصافات,ص,الزمر,غافر,فصلت,الشورى,الزخرف,الدخان,الجاثية,الأحقاف,محمد,الفتح,الحجرات,ق,الذاريات,الطور,النجم,القمر,الرحمن,الواقعة,الحديد,المجادلة,الحشر,الممتحنة,الصف,الجمعة,المنافقون,التغابن,الطلاق,التحريم,الملك,القلم,الحاقة,المعارج,نوح,الجن,المزمل,المدثر,القيامة,الإنسان,المرسلات,النبأ,النازعات,عبس,التكوير,الانفطار,المطففين,الانشقاق,البروج,الطارق,الأعلى,الغاشية,الفجر,البلد,الشمس,الليل,الضحى,الشرح,التين,العلق,القدر,البينة,الزلزلة,العاديات,القارعة,التكاثر,العصر,الهمزة,الفيل,قريش,الماعون,الكوثر,الكافرون,النصر,المسد,الإخلاص,الفلق,الناس'.split(',');
 const RECITERS = [
@@ -43,7 +63,7 @@ const AYAT = '7 286 200 176 120 165 206 75 129 109 123 111 43 52 99 128 111 110 
 const DARK = { bg: '#071412', card: '#0f211e', line: '#1d3632', text: '#f3f7f5', sub: '#8fa8a2', hero: '#14433b' };
 const LIGHT = { bg: '#f6f4ee', card: '#ffffff', line: '#e7e2d3', text: '#14211e', sub: '#66756f', hero: '#1f6f60' };
 const ACCENTS = [['ذهبي', '#e6bc6a', '#a87818'], ['أخضر', '#5fd39a', '#177a4c'], ['أزرق', '#6fb6ff', '#1d68b8'], ['وردي', '#f29bb5', '#b03a62'], ['بنفسجي', '#b9a2ff', '#6444c0']];
-const FONTS = [['tajawal', 'تجوال', 'Tajawal_500Medium', 'Tajawal_800ExtraBold'], ['cairo', 'القاهرة', 'Cairo_500Medium', 'Cairo_800ExtraBold'], ['almarai', 'المراعي', 'Almarai_400Regular', 'Almarai_800ExtraBold'], ['amiri', 'أميري', 'Amiri_700Bold', 'Amiri_700Bold']];
+const FONTS = [['tajawal', 'تجوال', 'Tajawal_500Medium', 'Tajawal_800ExtraBold'], ['cairo', 'القاهرة', 'Cairo_500Medium', 'Cairo_800ExtraBold'], ['almarai', 'المراعي', 'Almarai_400Regular', 'Almarai_800ExtraBold'], ['amiri', 'أميري', 'Amiri_700Bold', 'Amiri_700Bold'], ['changa', 'تشانغا', 'Changa_500Medium', 'Changa_800ExtraBold'], ['el-messiri', 'المسيري', 'ElMessiri_500Medium', 'ElMessiri_700Bold'], ['reem-kufi', 'ريم كوفي', 'ReemKufi_500Medium', 'ReemKufi_700Bold'], ['noto-kufi-arabic', 'نوتو كوفي', 'NotoKufiArabic_500Medium', 'NotoKufiArabic_800ExtraBold'], ['ibm-plex-sans-arabic', 'بلكس', 'IBMPlexSansArabic_500Medium', 'IBMPlexSansArabic_700Bold'], ['scheherazade-new', 'شهرزاد', 'ScheherazadeNew_500Medium', 'ScheherazadeNew_700Bold'], ['aref-ruqaa', 'رقعة', 'ArefRuqaa_400Regular', 'ArefRuqaa_700Bold'], ['lateef', 'لطيف', 'Lateef_500Medium', 'Lateef_800ExtraBold']];
 let F = FONTS[0][2], FB = FONTS[0][3];
 const FQ = 'Amiri_700Bold';
 let C, T, S;
@@ -147,6 +167,10 @@ const WORDS = {
   'الأذكار': ['Adhkar', 'Adhkar'],
   'السبحة': ['Tasbih', 'Tasbih'],
   '114 سورة': ['114 sourates', '114 surahs'],
+  'إشعار العدّ التنازلي': ['Compte à rebours', 'Countdown'],
+  'الوقت المتبقي للصلاة القادمة': ['Temps avant la prière', 'Time to next prayer'],
+  'كتسمع دابا': ['En lecture', 'Now playing'],
+  'تحميل': ['Télécharger', 'Download'],
   'الأحد': ['Dimanche', 'Sunday'],
   'الاثنين': ['Lundi', 'Monday'],
   'الثلاثاء': ['Mardi', 'Tuesday'],
@@ -449,6 +473,17 @@ async function getMonth(place, method) {
   }
 }
 
+async function showLive(place, method) {
+  if (N && !(await N.requestPermissionsAsync()).granted) return;
+  const days = await getMonth(place, method);
+  const list = days.flatMap((d) => PRAYERS.map((p) => {
+    const hm = d.t[p[0]].slice(0, 5), [h, m] = hm.split(':');
+    const clock = String(+h % 12 || 12).padStart(2, '0') + ':' + m + ' ' + (L === 'ar' ? (+h < 12 ? 'ص' : 'م') : (+h < 12 ? 'AM' : 'PM'));
+    return { at: new Date(d.iso + 'T' + hm + ':00').getTime(), title: (L === 'ar' ? d.ar : d.en) + '  |  ' + place.name, label: tr(p[1]) + ', ' + clock };
+  })).filter((x) => x.at > Date.now());
+  Live.show(JSON.stringify(list));
+}
+
 let queue = Promise.resolve();
 async function adhanChannel(key) {
   await N.setNotificationChannelAsync?.('adhan-' + key, {
@@ -470,9 +505,11 @@ function notify(enabled, place, method, voice, fajr) {
     const days = (await getMonth(place, method)).slice(0, 15);
     const soon = days.flatMap((d) => PRAYERS.map((p) => ({ p, d, date: new Date(d.iso + 'T' + d.t[p[0]].slice(0, 5) + ':00') }))).filter((x) => x.date > new Date()).slice(0, Platform.OS === 'ios' ? 60 : 70);
     if (!soon.length) return;
-    const first = soon[0];
-    const all = PRAYERS.map((p) => tr(p[1]) + ' ' + first.d.t[p[0]].slice(0, 5)).join('  ·  ');
-    await N.scheduleNotificationAsync({ identifier: 'next', content: { title: tr(first.p[1]) + ' ' + first.d.t[first.p[0]].slice(0, 5) + '  |  ' + place.name, body: all, sticky: true, autoDismiss: false }, trigger: Platform.OS === 'android' ? { channelId: 'prayer' } : null });
+    if (!Live) {
+      const first = soon[0];
+      const all = PRAYERS.map((p) => tr(p[1]) + ' ' + first.d.t[p[0]].slice(0, 5)).join('  ·  ');
+      await N.scheduleNotificationAsync({ identifier: 'next', content: { title: tr(first.p[1]) + ' ' + first.d.t[first.p[0]].slice(0, 5) + '  |  ' + place.name, body: all, sticky: true, autoDismiss: false }, trigger: Platform.OS === 'android' ? { channelId: 'prayer' } : null });
+    }
     for (const x of soon) {
       const isFajr = x.p[0] === 'Fajr' && fajr;
       await N.scheduleNotificationAsync({ content: { title: 'حان وقت صلاة ' + x.p[1], body: x.d.ar + '  |  ' + place.name, sound: `adhan_${isFajr ? 'fajr' : voice}.mp3` }, trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: x.date, channelId: isFajr ? dawn : normal } });
@@ -719,6 +756,11 @@ function Adhan({ data, setData, quran }) {
   useEffect(() => {
     if (N && t) notify(data.notif, place, method, soundKey(voice), data.fajr !== false).catch(() => say('تعذر تفعيل الإشعار', 'قد تحتاج إلى نسخة APK بدل Expo Go.'));
   }, [data.notif, t, ni, place.name, data.lang, voice, data.fajr]);
+  useEffect(() => {
+    if (!Live) return;
+    if (data.live === false) Live.hide();
+    else if (t) showLive(place, method).catch(() => {});
+  }, [data.live, t, place.name, data.lang]);
   const label = (x) => <Text style={[T, { fontFamily: FB, marginTop: 20, marginBottom: 10 }]}>{x}</Text>;
   const wrap = { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 };
 
@@ -864,13 +906,13 @@ function Settings({ data, set, onClose }) {
         </View>
 
         {head('text', 'نوع الخط')}
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ flexDirection: 'row-reverse', flexGrow: 1, gap: 10 }}>
+        <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10 }}>
           {FONTS.map(([id, n, font]) => { const on = (data.font || 'tajawal') === id; return (
-            <Pressable key={id} onPress={() => set({ font: id })} style={{ width: 96, height: 100, borderRadius: 30, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.gold : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line }}>
-              <Text style={{ fontFamily: font, fontSize: 30, color: on ? C.on : C.text }}>أبجد</Text>
+            <Pressable key={id} onPress={() => set({ font: id })} style={{ width: '31.5%', height: 98, borderRadius: 26, alignItems: 'center', justifyContent: 'center', backgroundColor: on ? C.gold : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line }}>
+              <Text style={{ fontFamily: font, fontSize: 26, color: on ? C.on : C.text }}>أبجد</Text>
               <Text style={[S, { fontSize: 11, color: on ? C.on : C.sub }]}>{n}</Text>
             </Pressable>); })}
-        </ScrollView>
+        </View>
 
         {head('globe', 'اللغة')}
         <Segment value={data.lang || 'ar'} onChange={(lang) => set({ lang })} items={[['ar', 'العربية'], ['fr', 'Français'], ['en', 'English']]} />
@@ -878,6 +920,7 @@ function Settings({ data, set, onClose }) {
         {head('notifications', 'الأذان')}
         <View style={card}>
           {toggle('volume-high', '#2e8b6d', 'الأذان', 'يُرفع عند دخول الوقت والتطبيق مفتوح', data.adhanOn !== false, (v) => set({ adhanOn: v }))}
+          {Live && toggle('timer', '#1a6cf0', 'إشعار العدّ التنازلي', 'الوقت المتبقي للصلاة القادمة', data.live !== false, (v) => set({ live: v }))}
           {N && toggle('alarm', '#c0743a', 'تنبيه الأذان والتطبيق مسدود', 'مجدول لمدة 14 يوم', !!data.notif, (v) => set({ notif: v }))}
           {toggle('partly-sunny', '#5a55b5', 'أذان خاص بالفجر', 'الصلاة خير من النوم', data.fajr !== false, (v) => set({ fajr: v }))}
           {N && <View style={{ marginTop: 8 }}><Chip icon="play" text="جرب إشعار الأذان" onPress={() => testAdhan(data.voice || 'makkah').catch(() => say('تعذر تفعيل الإشعار', 'قد تحتاج إلى نسخة APK بدل Expo Go.'))} /></View>}
@@ -924,21 +967,26 @@ function Chip({ icon, text, on, grow, onPress }) {
   );
 }
 
-// disc that spins while audio plays
-function Disc({ playing }) {
+// زخرفة دائرية كتدور مع التلاوة، واسم السورة ثابت فالوسط
+function Disc({ playing, n, name }) {
   const spin = useRef(new Animated.Value(0)).current;
   useEffect(() => {
     if (!playing) return;
     spin.setValue(0);
-    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 9000, easing: Easing.linear, useNativeDriver: true }));
+    const loop = Animated.loop(Animated.timing(spin, { toValue: 1, duration: 24000, easing: Easing.linear, useNativeDriver: true }));
     loop.start();
     return () => loop.stop();
   }, [playing]);
   return (
-    <Animated.View style={{ width: 190, height: 190, borderRadius: 95, borderWidth: 14, borderColor: '#ffffff22', backgroundColor: '#00000040', alignItems: 'center', justifyContent: 'center', transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
-      <View style={{ position: 'absolute', top: 8, width: 10, height: 10, borderRadius: 5, backgroundColor: '#fff' }} />
-      <Ionicons name="headset" size={72} color="#fff" />
-    </Animated.View>
+    <View style={{ width: 230, height: 230, alignItems: 'center', justifyContent: 'center' }}>
+      <Animated.View style={{ position: 'absolute', transform: [{ rotate: spin.interpolate({ inputRange: [0, 1], outputRange: ['0deg', '360deg'] }) }] }}>
+        <Star size={228} color="#ffffff66"><Star size={190} color="#ffffff33" /></Star>
+      </Animated.View>
+      <View style={{ width: 154, height: 154, borderRadius: 77, backgroundColor: '#00000038', borderWidth: 2, borderColor: '#ffffff88', alignItems: 'center', justifyContent: 'center' }}>
+        <Text style={{ color: '#ffffffcc', fontFamily: F, fontSize: 13 }}>{n}</Text>
+        <Text numberOfLines={1} adjustsFontSizeToFit style={{ color: '#fff', fontFamily: FQ, fontSize: 30, paddingHorizontal: 10 }}>{name}</Text>
+      </View>
+    </View>
   );
 }
 
@@ -1061,9 +1109,6 @@ function Main() {
       say('لم يكتمل التحميل', 'تحقق من الإنترنت ومساحة الهاتف ثم أعد المحاولة.');
     } finally { setBusy((b) => b.filter((v) => v !== k)); }
   };
-  const down = (k, size = 24) => busy.includes(k) ? <ActivityIndicator color={C.gold} /> :
-    <Btn label="تحميل" size={size} icon={data.downs.includes(k) ? 'checkmark-circle' : 'cloud-download-outline'} color={data.downs.includes(k) ? C.gold : C.sub} onPress={() => download(k)} />;
-
   const api = useRef({});
   api.current = { play, fav, download };
   const row = ({ item: k }) => <SurahRow k={k} on={k === track} liked={data.favs.includes(k)} saved={data.downs.includes(k)} busy={busy.includes(k)} theme={C} api={api} />;
@@ -1167,18 +1212,29 @@ function Main() {
   );
   const look = [data.favs, data.downs, data.dark, data.accent, data.lang, data.font, ready, width];
   const pages = {
-    adhan: useMemo(() => (ready ? <Adhan data={data} setData={setData} quran={player} /> : null), [ready, data.place, data.method, data.voice, data.adhanOn, data.adhanUrl, data.fajr, data.times, data.notif, data.dark, data.accent, data.lang, data.font]),
+    adhan: useMemo(() => (ready ? <Adhan data={data} setData={setData} quran={player} /> : null), [ready, data.place, data.method, data.voice, data.adhanOn, data.adhanUrl, data.fajr, data.live, data.times, data.notif, data.dark, data.accent, data.lang, data.font]),
     home: useMemo(() => list(query ? found : all, homeHead, 'لا توجد سورة بهذا الاسم.'), [query, ...look, data.home, data.last, data.times, data.place, data.khatma, reciter, track, busy, more, edit]),
     library: useMemo(() => (later ? list(libItems, libHead, libEmpty) : null), [...look, track, busy, tab, libRec, later]),
   };
 
   const now = track && info(track);
-  const chip = (icon, text, on, onPress) => (
-    <Pressable onPress={onPress} style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 16, backgroundColor: C.card }}>
-      <Ionicons name={icon} size={20} color={on ? C.gold : C.sub} /><Text style={[S, { color: on ? C.gold : C.sub, fontSize: 12 }]}>{text}</Text>
+  const peek = (by) => {
+    if (!track) return null;
+    const q = playlist.current, i = q.indexOf(track);
+    if (i >= 0) return q[i + by] ? info(q[i + by]).name : null;
+    return SURAHS[info(track).n - 1 + by] || null;
+  };
+  const action = (icon, text, on, onPress, loading) => (
+    <Pressable onPress={onPress} style={({ pressed }) => ({ flex: 1, alignItems: 'center', paddingVertical: 12, borderRadius: 22, backgroundColor: on ? C.gold : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line, opacity: pressed ? 0.6 : 1 })}>
+      {loading ? <ActivityIndicator color={C.gold} /> : <Ionicons name={icon} size={22} color={on ? C.on : C.gold} />}
+      <Text style={[S, { textAlign: 'center', fontSize: 11, color: on ? C.on : C.sub }]}>{text}</Text>
     </Pressable>
   );
-  const art = Math.min(width - 96, 260);
+  const round = (icon, label, size, onPress) => (
+    <Pressable onPress={onPress} accessibilityLabel={label} style={({ pressed }) => ({ width: size, height: size, borderRadius: size / 2, backgroundColor: C.line, alignItems: 'center', justifyContent: 'center', opacity: pressed ? 0.5 : 1 })}>
+      <Ionicons name={icon} size={size * 0.46} color={C.text} />
+    </Pressable>
+  );
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: C.bg }}>
@@ -1216,6 +1272,7 @@ function Main() {
       </Animated.ScrollView>
       {now && (
         <Pressable onPress={() => setOpen(true)} style={[ROW, { margin: 10, padding: 12, borderRadius: 22, backgroundColor: now.r.color }]}>
+          <View style={{ position: 'absolute', bottom: 0, right: 18, left: 18, height: 3, borderRadius: 2, backgroundColor: '#ffffff33', flexDirection: 'row-reverse' }}><View style={{ height: 3, borderRadius: 2, backgroundColor: '#fff', width: (status.duration ? Math.min(100, (status.currentTime / status.duration) * 100) : 0) + '%' }} /></View>
           <Star size={42} color="#fff"><Ionicons name="musical-note" size={16} color="#fff" /></Star>
           <View style={{ flex: 1 }}><Text style={[T, { color: '#fff', fontFamily: FQ, fontSize: 19 }]}>سورة {now.name}</Text><Text style={[S, { color: '#ffffffcc' }]}>{now.r.name}</Text></View>
           {status.isBuffering ? <ActivityIndicator color="#fff" /> : <Btn label="تشغيل أو إيقاف" icon={status.playing ? 'pause' : 'play'} size={30} color="#fff" onPress={toggle} />}
@@ -1233,35 +1290,48 @@ function Main() {
       }} />
       <Modal visible={open && !!now} animationType="slide" onRequestClose={() => setOpen(false)}>
         {now && (
-          <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ flexGrow: 1 }}>
-            <View style={{ backgroundColor: now.r.color, paddingTop: 44, paddingBottom: 26, alignItems: 'center', borderBottomLeftRadius: 44, borderBottomRightRadius: 44 }}>
-              <Btn label="إغلاق" icon="chevron-down" color="#fff" size={32} onPress={() => setOpen(false)} />
-              <View style={{ marginTop: 12 }}><Disc playing={status.playing} /></View>
-              <Text style={[T, { color: '#fff', textAlign: 'center', fontFamily: FQ, fontSize: 34, marginTop: 10 }]}>سورة {now.name}</Text>
-              <Text style={[T, { color: '#ffffffcc', textAlign: 'center' }]}>{now.r.name}</Text>
+          <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
+            <View style={{ backgroundColor: now.r.color, paddingTop: 44, paddingBottom: 58, alignItems: 'center', borderBottomLeftRadius: 48, borderBottomRightRadius: 48, overflow: 'hidden' }}>
+              <View style={{ position: 'absolute', width: 260, height: 260, borderRadius: 130, top: -110, left: -70, backgroundColor: '#ffffff14' }} />
+              <View style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, bottom: -80, right: -60, backgroundColor: '#00000022' }} />
+              <View style={[ROW, { alignSelf: 'stretch', paddingHorizontal: 18, marginBottom: 14 }]}>
+                <Btn label="إغلاق" icon="chevron-down" color="#fff" size={30} onPress={() => setOpen(false)} />
+                <Text style={[T, { flex: 1, textAlign: 'center', color: '#ffffffcc', fontSize: 13 }]}>كتسمع دابا</Text>
+                <Btn label="المفضلة" size={28} icon={data.favs.includes(track) ? 'heart' : 'heart-outline'} color="#fff" onPress={() => fav(track)} />
+              </View>
+              <Disc playing={status.playing} n={now.n} name={now.name} />
+              <Text style={[T, { color: '#fff', textAlign: 'center', fontFamily: FB, fontSize: 19, marginTop: 14 }]}>{now.r.name}</Text>
+              <Text style={[S, { color: '#ffffffbb', textAlign: 'center' }]}>{AYAT[now.n - 1]} آية</Text>
             </View>
-            <View style={{ padding: 18 }}>
-              <View style={[ROW, { justifyContent: 'space-between' }]}>
-                <Btn label="المفضلة" size={28} icon={data.favs.includes(track) ? 'heart' : 'heart-outline'} color={C.gold} onPress={() => fav(track)} />
-                <Pill text="عرض الآيات" on onPress={() => setVerses('player')} />
-                {down(track, 28)}
+            <View style={{ paddingHorizontal: 16 }}>
+              <View style={{ marginTop: -36, padding: 18, borderRadius: 32, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, elevation: 8 }}>
+                <Seek time={status.currentTime} total={status.duration || 0} onSeek={(v) => player.seekTo(v)} />
+                <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginTop: 14 }}>
+                  {round('play-skip-forward', 'السابقة', 46, () => step(-1))}
+                  {round('play-forward', 'رجوع 15 ثانية', 52, () => player.seekTo(Math.max(0, status.currentTime - 15)))}
+                  <Pressable onPress={toggle} accessibilityLabel="تشغيل أو إيقاف" style={({ pressed }) => ({ width: 84, height: 84, borderRadius: 42, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center', elevation: 5, transform: [{ scale: pressed ? 0.93 : 1 }] })}>
+                    {status.isBuffering ? <ActivityIndicator color={C.on} /> : <Ionicons name={status.playing ? 'pause' : 'play'} size={38} color={C.on} />}
+                  </Pressable>
+                  {round('play-back', 'تقديم 15 ثانية', 52, () => player.seekTo(status.currentTime + 15))}
+                  {round('play-skip-back', 'التالية', 46, () => step(1))}
+                </View>
+                <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', marginTop: 12 }}>
+                  <Text style={[S, { fontSize: 11 }]}>{peek(-1) || ''}</Text>
+                  <Text style={[S, { fontSize: 11 }]}>{peek(1) || ''}</Text>
+                </View>
+              </View>
+              <View style={{ flexDirection: 'row-reverse', gap: 8, marginTop: 12 }}>
+                {action('repeat', 'تكرار', data.repeat, () => setData((d) => ({ ...d, repeat: !d.repeat })))}
+                {action(data.downs.includes(track) ? 'checkmark-circle' : 'cloud-download-outline', 'تحميل', data.downs.includes(track), () => download(track), busy.includes(track))}
+                {action('book-outline', 'عرض الآيات', false, () => setVerses('player'))}
+              </View>
+              <View style={[ROW, { marginTop: 12, padding: 10, gap: 8, borderRadius: 24, backgroundColor: C.card }]}>
+                <Ionicons name="moon" size={20} color={C.gold} />
+                <Text style={[S, { flex: 1 }]}>النوم</Text>
+                {SLEEPS.map((m) => <Pressable key={m} onPress={() => setSleep({ m, at: m ? Date.now() + m * 60000 : 0 })} style={{ minWidth: 44, alignItems: 'center', paddingVertical: 7, paddingHorizontal: 10, borderRadius: 16, backgroundColor: sleep.m === m ? C.gold : C.line }}><Text style={[S, { color: sleep.m === m ? C.on : C.text }]}>{m ? String(m) : '✕'}</Text></Pressable>)}
               </View>
               <LiveAyah player={player} live surah={now.n} url={now.r.url} onAll={() => setVerses('player')} />
               {verses === 'player' && <Verses surah={now.n} url={now.r.url} time={status.currentTime || 0} playing={status.playing} onToggle={toggle} onSeek={(v) => player.seekTo(v)} onClose={() => setVerses(false)} />}
-              <View style={{ marginTop: 14, padding: 16, borderRadius: 28, backgroundColor: C.card }}>
-              <Seek time={status.currentTime} total={status.duration || 0} onSeek={(s) => player.seekTo(s)} />
-              <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', alignItems: 'center', marginVertical: 18 }}>
-                <Btn label="السابقة" icon="play-skip-forward" size={30} onPress={() => step(-1)} />
-                <Btn label="رجوع 15 ثانية" icon="play-forward" size={26} onPress={() => player.seekTo(Math.max(0, status.currentTime - 15))} />
-                <Btn label="تشغيل أو إيقاف" icon={status.playing ? 'pause-circle' : 'play-circle'} size={84} color={C.gold} onPress={toggle} />
-                <Btn label="تقديم 15 ثانية" icon="play-back" size={26} onPress={() => player.seekTo(status.currentTime + 15)} />
-                <Btn label="التالية" icon="play-skip-back" size={30} onPress={() => step(1)} />
-              </View>
-              </View>
-              <View style={{ flexDirection: 'row-reverse', gap: 10, marginTop: 12 }}>
-                {chip('repeat', 'تكرار', data.repeat, () => setData((d) => ({ ...d, repeat: !d.repeat })))}
-                {chip('moon-outline', sleep.m ? sleep.m + ' دقيقة' : 'النوم', !!sleep.m, () => { const m = SLEEPS[(SLEEPS.indexOf(sleep.m) + 1) % SLEEPS.length]; setSleep({ m, at: m ? Date.now() + m * 60000 : 0 }); })}
-              </View>
             </View>
           </ScrollView>
         )}
@@ -1286,7 +1356,7 @@ class Guard extends React.Component {
 }
 
 export default function App() {
-  const [loaded, error] = useFonts({ Tajawal_500Medium, Tajawal_800ExtraBold, Amiri_700Bold, Cairo_500Medium, Cairo_800ExtraBold, Almarai_400Regular, Almarai_800ExtraBold });
+  const [loaded, error] = useFonts({ Tajawal_500Medium, Tajawal_800ExtraBold, Amiri_700Bold, Cairo_500Medium, Cairo_800ExtraBold, Almarai_400Regular, Almarai_800ExtraBold, Changa_500Medium, Changa_800ExtraBold, ElMessiri_500Medium, ElMessiri_700Bold, ReemKufi_500Medium, ReemKufi_700Bold, NotoKufiArabic_500Medium, NotoKufiArabic_800ExtraBold, IBMPlexSansArabic_500Medium, IBMPlexSansArabic_700Bold, ScheherazadeNew_500Medium, ScheherazadeNew_700Bold, ArefRuqaa_400Regular, ArefRuqaa_700Bold, Lateef_500Medium, Lateef_800ExtraBold });
   if (!loaded && !error) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
   return <SafeAreaProvider><Guard><Main /></Guard></SafeAreaProvider>;
 }
