@@ -1,0 +1,14 @@
+node_modules/
+.expo/
+android/
+ios/
+*.jks
+*.keystore
+*.p8
+*.p12
+*.key
+*.mobileprovision
+.env*
+*.apk
+*.aab
+.DS_Store

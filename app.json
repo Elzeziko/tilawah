@@ -1,0 +1,73 @@
+{
+  "expo": {
+    "name": "تلاوة",
+    "slug": "tilawah",
+    "version": "8.0.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "android": {
+      "package": "com.tilawah.app",
+      "permissions": [
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_FINE_LOCATION",
+        "POST_NOTIFICATIONS",
+        "SCHEDULE_EXACT_ALARM",
+        "VIBRATE",
+        "USE_EXACT_ALARM"
+      ],
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "monochromeImage": "./assets/monochrome-icon.png",
+        "backgroundColor": "#0c3b32"
+      }
+    },
+    "ios": {
+      "bundleIdentifier": "com.tilawah.app"
+    },
+    "plugins": [
+      [
+        "expo-audio",
+        {
+          "enableBackgroundPlayback": true,
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      "expo-location",
+      [
+        "expo-notifications",
+        {
+          "sounds": [
+            "./assets/sounds/adhan_makkah.mp3",
+            "./assets/sounds/adhan_madina.mp3",
+            "./assets/sounds/adhan_aqsa.mp3",
+            "./assets/sounds/adhan_maghrib.mp3",
+            "./assets/sounds/adhan_mishary.mp3",
+            "./assets/sounds/adhan_qatami.mp3",
+            "./assets/sounds/adhan_minshawi.mp3",
+            "./assets/sounds/adhan_basit.mp3",
+            "./assets/sounds/adhan_refaat.mp3",
+            "./assets/sounds/adhan_fajr.mp3"
+          ],
+          "icon": "./assets/notification-icon.png",
+          "color": "#c8963a"
+        }
+      ],
+      "expo-font",
+      "expo-asset",
+      [
+        "expo-build-properties",
+        {
+          "android": {
+            "buildArchs": [
+              "armeabi-v7a",
+              "arm64-v8a"
+            ],
+            "enableMinifyInReleaseBuilds": true
+          }
+        }
+      ]
+    ],
+    "icon": "./assets/icon.png"
+  }
+}
