@@ -51,4 +51,18 @@
     android:textDirection="ltr"
     android:textColor="#FFFFFFFF"
     android:textSize="18sp" />
+
+  <LinearLayout
+    android:id="@+id/widget_list"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content"
+    android:layout_marginTop="10dp"
+    android:orientation="horizontal"
+    android:visibility="gone">
+    <TextView android:id="@+id/widget_p1" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+    <TextView android:id="@+id/widget_p2" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+    <TextView android:id="@+id/widget_p3" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+    <TextView android:id="@+id/widget_p4" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+    <TextView android:id="@+id/widget_p5" android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:gravity="center" android:textColor="#FFFFFFFF" android:textSize="11sp" />
+  </LinearLayout>
 </LinearLayout>

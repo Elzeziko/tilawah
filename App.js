@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text as RNText, TextInput, FlatList, Pressable, ScrollView, Modal, Alert, StatusBar, ActivityIndicator, Animated, Platform, useWindowDimensions, Easing, Switch, Vibration, AppState } from 'react-native';
+import { View, Text as RNText, TextInput, FlatList, Pressable, ScrollView, Modal, Alert, StatusBar, ActivityIndicator, Animated, Platform, useWindowDimensions, PanResponder, Easing, Switch, Vibration, AppState } from 'react-native';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { useAudioPlayer, useAudioPlayerStatus, setAudioModeAsync } from 'expo-audio';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -221,7 +221,39 @@ const tr = (v) => {
   return w ? a + w[L === 'fr' ? 0 : 1] + b.replace('،', ',') : v;
 };
 function Text({ children, ...p }) { return <RNText {...p}>{Array.isArray(children) ? children.map(tr) : tr(children)}</RNText>; }
-const say = (a, b, c) => Alert.alert(tr(a), tr(b), c);
+let openDialog = null;
+const say = (title, msg, buttons, icon) => {
+  if (openDialog && Platform.OS !== 'ios') return openDialog({ title, msg, buttons, icon });
+  Alert.alert(tr(title), tr(msg), buttons?.map((b) => ({ ...b, text: tr(b.text) })));
+};
+
+// نافذة تنبيه بتصميم التطبيق (تحميل، حذف، ورسائل الأخطاء)
+function Dialog() {
+  const [d, setD] = useState(null);
+  useEffect(() => { openDialog = setD; return () => { openDialog = null; }; }, []);
+  if (!d) return null;
+  const danger = d.buttons?.some((b) => b.style === 'destructive');
+  const color = danger ? '#e5484d' : C.gold;
+  return (
+    <Modal visible transparent animationType="fade" onRequestClose={() => setD(null)}>
+      <Pressable onPress={() => setD(null)} style={{ flex: 1, backgroundColor: '#000000a8', justifyContent: 'flex-end', padding: 14 }}>
+        <Pressable onPress={() => {}} style={{ padding: 20, borderRadius: 32, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center' }}>
+          <View style={{ width: 68, height: 68, borderRadius: 34, backgroundColor: color + '26', alignItems: 'center', justifyContent: 'center', marginBottom: 10 }}>
+            <Ionicons name={d.icon || (danger ? 'trash' : 'information-circle')} size={34} color={color} />
+          </View>
+          <Text style={[T, { textAlign: 'center', fontFamily: FB, fontSize: 20 }]}>{d.title}</Text>
+          {!!d.msg && <Text style={[S, { textAlign: 'center', fontSize: 14, lineHeight: 24, marginTop: 6 }]}>{d.msg}</Text>}
+          <View style={{ flexDirection: 'row-reverse', gap: 10, marginTop: 18, alignSelf: 'stretch' }}>
+            {(d.buttons || [{ text: 'تم' }]).map((b) => { const main = b.style !== 'cancel'; return (
+              <Pressable key={b.text} onPress={() => { setD(null); b.onPress?.(); }} style={({ pressed }) => ({ flex: 1, paddingVertical: 14, borderRadius: 22, alignItems: 'center', backgroundColor: main ? color : C.line, opacity: pressed ? 0.6 : 1 })}>
+                <Text style={[T, { textAlign: 'center', fontFamily: FB, color: main ? (danger ? '#fff' : C.on) : C.text }]}>{b.text}</Text>
+              </Pressable>); })}
+          </View>
+        </Pressable>
+      </Pressable>
+    </Modal>
+  );
+}
 let themeKey;
 const applyTheme = (dark = true, a = 0, lang = 'ar', font = 'tajawal') => {
   L = lang;
@@ -297,7 +329,7 @@ const getJson = (u) => fetch(u).then((res) => { if (!res.ok) throw new Error(); 
 const path = (u) => String(u).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
 
 let reads = null;
-function useAyat(surah, url, time) {
+function useAyat(surah, url, time, duration) {
   const [ayahs, setAyahs] = useState(null);
   const [marks, setMarks] = useState(null);
   const [failed, setFailed] = useState(false);
@@ -315,21 +347,35 @@ function useAyat(surah, url, time) {
       if (live) setAyahs(list);
     })().catch(() => live && setFailed(true));
     (async () => {
-      reads ||= getJson('https://mp3quran.net/api/v3/ayat_timing/reads').catch((e) => { reads = null; throw e; });
-      const j = await reads;
-      const read = (Array.isArray(j) ? j : j.reads).find((x) => path(x.folder_url) === path(url));
-      const t = read ? await getJson(`https://mp3quran.net/api/v3/ayat_timing?surah=${surah}&read=${read.id}`) : [];
-      if (live) setMarks(Array.isArray(t) ? t : t.ayat_timing || []);
+      const mk = 'timing:' + path(url) + ':' + surah;
+      let t = JSON.parse((await AsyncStorage.getItem(mk)) || 'null');
+      if (!t) {
+        reads ||= getJson('https://mp3quran.net/api/v3/ayat_timing/reads').catch((e) => { reads = null; throw e; });
+        const j = await reads;
+        const read = (Array.isArray(j) ? j : j.reads).find((x) => path(x.folder_url) === path(url));
+        const res = read ? await getJson(`https://mp3quran.net/api/v3/ayat_timing?surah=${surah}&read=${read.id}`) : [];
+        t = Array.isArray(res) ? res : res.ayat_timing || [];
+        if (t.length) AsyncStorage.setItem(mk, JSON.stringify(t)).catch(() => {});
+      }
+      if (live) setMarks(t);
     })().catch(() => live && setMarks([]));
     return () => { live = false; };
   }, [surah, url, retry]);
-  const active = (marks || []).reduce((a, m) => (m.start_time <= time * 1000 ? +m.ayah : a), 0);
-  return { ayahs, marks, failed, active, again: () => setRetry(retry + 1) };
+  // إلا ما كانش توقيت للقارئ: كنقسمو مدة السورة حسب طول كل آية (تقريبي)
+  const approx = !!marks && !marks.length;
+  const sync = useMemo(() => {
+    if (!approx || !ayahs || !duration) return marks;
+    const total = ayahs.reduce((n, a) => n + a.text.length, 0);
+    let at = 0;
+    return ayahs.map((a) => { const start = at; at += (a.text.length / total) * duration * 1000; return { ayah: a.n, start_time: start, end_time: at }; });
+  }, [marks, ayahs, duration]);
+  const active = (sync || []).reduce((a, m) => (m.start_time <= time * 1000 ? +m.ayah : a), 0);
+  return { ayahs, marks: sync, approx, failed, active, again: () => setRetry(retry + 1) };
 }
 
 function LiveAyah({ player, live, surah, url, onAll }) {
   const status = useAudioPlayerStatus(player);
-  const { ayahs, active, failed, again } = useAyat(surah, url, live ? status.currentTime || 0 : 0);
+  const { ayahs, active, failed, again } = useAyat(surah, url, live ? status.currentTime || 0 : 0, live ? status.duration || 0 : 0);
   const a = ayahs && (ayahs.find((v) => v.n === active) || ayahs[0]);
   return (
     <Pressable onPress={failed ? again : onAll} style={({ pressed }) => ({ marginTop: 12, padding: 16, borderRadius: 26, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, opacity: pressed ? 0.6 : 1 })}>
@@ -339,11 +385,11 @@ function LiveAyah({ player, live, surah, url, onAll }) {
   );
 }
 
-function Verses({ surah, url, time, playing, onToggle, onSeek, onClose }) {
+function Verses({ surah, url, time, duration, playing, onToggle, onSeek, onClose }) {
   const [rep, setRep] = useState(null);
   const count = useRef(0);
   const wait = useRef(false);
-  const { ayahs, marks, failed, again, active } = useAyat(surah, url, time);
+  const { ayahs, marks, approx, failed, again, active } = useAyat(surah, url, time, duration);
   const [showAll, setShowAll] = useState(false);
   const [opened, setOpened] = useState({});
   const [tafsir, setTafsir] = useState(null);
@@ -394,7 +440,7 @@ function Verses({ surah, url, time, playing, onToggle, onSeek, onClose }) {
         <Pill text="التفسير الميسر" on={showAll} onPress={() => setShowAll(!showAll)} />
         <Text style={[S, { flex: 1, fontSize: 11 }]}>{tafsirFailed ? 'تعذر جلب التفسير. تحقق من الإنترنت.' : 'اضغط مطولاً على آية لعرض تفسيرها'}</Text>
       </View>
-      {marks && !marks.length && <Text style={[S, { textAlign: 'center', marginBottom: 8 }]}>تتبع الآيات مع الصوت غير متاح لهذا القارئ حالياً.</Text>}
+      {approx && <Text style={[S, { textAlign: 'center', marginBottom: 8 }]}>التتبع تقريبي لهذا القارئ.</Text>}
       {!!marks?.length && <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
         <Pill text="تكرار للحفظ" on={!!rep} onPress={() => { count.current = 0; setRep(rep ? null : { times: 3 }); }} />
         {rep && [3, 5, 10, 999].map((n) => <Pill key={n} text={n === 999 ? '∞' : n + '×'} on={rep.times === n} onPress={() => { count.current = 0; setRep({ ...rep, times: n }); }} />)}
@@ -493,8 +539,12 @@ function Month({ place, method, onClose }) {
 
 function Qibla({ place, onClose }) {
   const [heading, setHeading] = useState(null);
-  const rad = Math.PI / 180, a = place.lat * rad, d = (39.8262 - place.lon) * rad;
-  const bearing = Math.round((Math.atan2(Math.sin(d), Math.cos(a) * Math.tan(21.4225 * rad) - Math.sin(a) * Math.cos(d)) / rad + 360) % 360);
+  const spin = useRef(new Animated.Value(0)).current;
+  const angle = useRef(0);
+  const was = useRef(false);
+  const rad = Math.PI / 180, a = place.lat * rad, k = 21.4225 * rad, d = (39.8262 - place.lon) * rad;
+  const bearing = Math.round((Math.atan2(Math.sin(d), Math.cos(a) * Math.tan(k) - Math.sin(a) * Math.cos(d)) / rad + 360) % 360);
+  const km = Math.round(12742 * Math.asin(Math.sqrt(Math.sin((k - a) / 2) ** 2 + Math.cos(a) * Math.cos(k) * Math.sin(d / 2) ** 2)));
   useEffect(() => {
     let sub, closed = false;
     if (Loc && Platform.OS !== 'web') (async () => {
@@ -504,18 +554,40 @@ function Qibla({ place, onClose }) {
     })().catch(() => {});
     return () => { closed = true; sub?.remove(); };
   }, []);
-  const turn = bearing - (heading || 0);
-  const ok = heading !== null && Math.abs(((turn + 540) % 360) - 180) < 5;
+  const diff = ((bearing - (heading || 0) + 540) % 360) - 180;
+  const ok = heading !== null && Math.abs(diff) < 5;
+  useEffect(() => {
+    // أقصر طريق باش الدائرة ما تدورش دورة كاملة عند 0/360
+    angle.current += ((-(heading || 0) - angle.current) % 360 + 540) % 360 - 180;
+    Animated.timing(spin, { toValue: angle.current, duration: 180, useNativeDriver: true }).start();
+  }, [heading]);
+  useEffect(() => { if (ok && !was.current) Vibration.vibrate(60); was.current = ok; }, [ok]);
+  const green = '#2fbf71';
+  const at = (deg, child, key) => <View key={key} pointerEvents="none" style={{ position: 'absolute', width: 280, height: 280, alignItems: 'center', paddingTop: 10, transform: [{ rotate: deg + 'deg' }] }}>{child}</View>;
+  const hint = heading === null ? 'البوصلة غير متاحة. الزاوية محسوبة من الشمال.' : ok ? 'أنت في اتجاه القبلة' : diff > 0 ? 'أدر الهاتف نحو اليمين' : 'أدر الهاتف نحو اليسار';
   return (
     <Sheet visible title="اتجاه القبلة" onClose={onClose}>
-      <View style={{ alignItems: 'center', marginTop: 30 }}>
-        <View style={{ width: 260, height: 260, borderRadius: 130, borderWidth: 6, borderColor: ok ? '#2fbf71' : C.line, backgroundColor: C.card, transform: [{ rotate: turn + 'deg' }], alignItems: 'center' }}>
-          <Ionicons name="cube" size={44} color={C.gold} style={{ marginTop: 8 }} />
-          <Ionicons name="arrow-up" size={110} color={ok ? '#2fbf71' : C.gold} />
+      <ScrollView contentContainerStyle={{ alignItems: 'center', paddingBottom: 20 }}>
+        <Text style={[S, { textAlign: 'center' }]}>{place.name}</Text>
+        <Ionicons name="caret-down" size={40} color={ok ? green : C.text} style={{ marginTop: 12, marginBottom: -6 }} />
+        <View style={{ width: 300, height: 300, borderRadius: 150, borderWidth: 10, borderColor: ok ? green : C.line, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center' }}>
+          <Animated.View style={{ width: 280, height: 280, transform: [{ rotate: spin.interpolate({ inputRange: [-360, 360], outputRange: ['-360deg', '360deg'] }) }] }}>
+            {Array.from({ length: 24 }, (_, i) => at(i * 15, <View style={{ width: 2, height: i % 6 ? 7 : 0, backgroundColor: C.sub }} />, i))}
+            {['ش', 'ق', 'ج', 'غ'].map((n, i) => at(i * 90, <Text style={[T, { textAlign: 'center', fontFamily: FB, color: i ? C.sub : '#e5484d' }]}>{n}</Text>, n))}
+            {at(bearing, <View style={{ alignItems: 'center', marginTop: 22 }}>
+              <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: ok ? green : C.gold, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="cube" size={28} color={C.on} /></View>
+              <View style={{ width: 4, height: 60, borderRadius: 2, backgroundColor: ok ? green : C.gold }} />
+            </View>, 'kaaba')}
+          </Animated.View>
+          <View style={{ position: 'absolute', width: 18, height: 18, borderRadius: 9, backgroundColor: ok ? green : C.gold }} />
         </View>
-        <Text style={[T, { textAlign: 'center', fontFamily: FB, fontSize: 30, marginTop: 24 }]}>{bearing}°</Text>
-        <Text style={[S, { textAlign: 'center' }]}>{heading === null ? (L === 'ar' ? 'الزاوية من الشمال. البوصلة غير متاحة حالياً.' : L === 'fr' ? 'Angle depuis le nord. Boussole indisponible.' : 'Angle from north. Compass unavailable.') : (L === 'ar' ? 'ضع الهاتف مستوياً وأدره حتى يشير السهم إلى الأعلى.' : L === 'fr' ? 'Tenez le téléphone à plat et tournez jusqu’à ce que la flèche pointe en haut.' : 'Hold the phone flat and turn until the arrow points up.')}</Text>
-      </View>
+        <Text style={[T, { textAlign: 'center', fontFamily: FB, fontSize: 19, marginTop: 20, color: ok ? green : C.text }]}>{hint}</Text>
+        <View style={{ flexDirection: 'row-reverse', gap: 10, marginTop: 14, alignSelf: 'stretch' }}>
+          <Tile icon="compass" title={bearing + '°'} sub="زاوية القبلة" />
+          <Tile icon="navigate" title={String(km)} sub="كيلومتر إلى مكة" />
+        </View>
+        <Text style={[S, { textAlign: 'center', marginTop: 14 }]}>ضع الهاتف مستوياً بعيداً عن المعادن. إذا كانت القراءة غير دقيقة فحرّكه على شكل 8.</Text>
+      </ScrollView>
     </Sheet>
   );
 }
@@ -690,7 +762,7 @@ function Wird({ khatma, save, onClose }) {
           </View>
           <Section icon="calendar" text="مدة الختمة" />
           <View style={{ flexDirection: 'row-reverse', gap: 8 }}>{[10, 15, 30, 60].map((d) => <Tile key={d} icon="time-outline" title={d + ' يوم'} on={k.days === d} onPress={() => save({ ...k, days: d })} />)}</View>
-          <View style={{ marginTop: 14, alignItems: 'center' }}><Pill text="بدء ختمة جديدة" onPress={() => Alert.alert('بدء ختمة جديدة؟', '', [{ text: 'إلغاء', style: 'cancel' }, { text: 'نعم', onPress: () => save({ ...k, page: 1 }) }])} /></View>
+          <View style={{ marginTop: 14, alignItems: 'center' }}><Pill text="بدء ختمة جديدة" onPress={() => say('بدء ختمة جديدة؟', '', [{ text: 'إلغاء', style: 'cancel' }, { text: 'نعم', onPress: () => save({ ...k, page: 1 }) }], 'book')} /></View>
         </ScrollView>
       )}
     </Sheet>
@@ -816,6 +888,37 @@ function Segment({ items, value, onChange }) {
   );
 }
 
+// العدّ التنازلي الكامل (ساعات:دقائق:ثواني) مع تقدم الوقت بين الصلاتين
+function Countdown({ t, hijri, place }) {
+  const [, tick] = useState(0);
+  useEffect(() => { const id = setInterval(() => tick((n) => n + 1), 1000); return () => clearInterval(id); }, []);
+  const d = new Date(), now = d.getHours() * 3600 + d.getMinutes() * 60 + d.getSeconds();
+  const secs = t ? PRAYERS.map((p) => mins(t[p[0]]) * 60) : [];
+  let i = secs.findIndex((x) => x > now);
+  if (i < 0) i = 0;
+  const left = t ? (secs[i] - now + 86400) % 86400 : 0;
+  const span = t ? (secs[i] - secs[(i + 4) % 5] + 86400) % 86400 : 1;
+  const done = t ? Math.max(0, Math.min(1, 1 - left / span)) : 0;
+  const parts = [[Math.floor(left / 3600), 'ساعة'], [Math.floor(left / 60) % 60, 'دقيقة'], [left % 60, 'ثانية']];
+  const white = { color: '#fff', textAlign: 'center' };
+  return (
+    <View style={{ borderRadius: 34, padding: 20, backgroundColor: C.hero, overflow: 'hidden', elevation: 6 }}>
+      <Ionicons name="moon" size={170} color="#ffffff0d" style={{ position: 'absolute', left: -30, top: -30 }} />
+      <Text style={[S, white, { color: '#ffffffcc' }]}>{place}{hijri ? '  |  ' + hijri : ''}</Text>
+      <Text style={[T, white, { fontFamily: FQ, fontSize: 38, lineHeight: 62 }]}>{t ? PRAYERS[i][1] : '...'}</Text>
+      <Text style={[T, white, { fontFamily: FB, fontSize: 22 }]}>{t ? t[PRAYERS[i][0]].slice(0, 5) : '--:--'}</Text>
+      <View style={{ flexDirection: 'row', gap: 10, marginTop: 14 }}>
+        {parts.map(([v, n]) => (
+          <View key={n} style={{ flex: 1, paddingVertical: 10, borderRadius: 22, backgroundColor: '#00000038', alignItems: 'center' }}>
+            <Text style={[T, white, { fontFamily: FB, fontSize: 38 }]}>{t ? String(v).padStart(2, '0') : '--'}</Text>
+            <Text style={[S, white, { fontSize: 11, color: '#ffffffaa' }]}>{n}</Text>
+          </View>))}
+      </View>
+      <View style={{ height: 8, borderRadius: 4, backgroundColor: '#ffffff26', flexDirection: 'row-reverse', marginTop: 14 }}><View style={{ height: 8, borderRadius: 4, backgroundColor: C.gold, width: done * 100 + '%' }} /></View>
+    </View>
+  );
+}
+
 function Adhan({ data, setData, quran }) {
   const player = useAudioPlayer(null);
   const status = useAudioPlayerStatus(player);
@@ -825,6 +928,21 @@ function Adhan({ data, setData, quran }) {
   const played = useRef('');
   const [sheet, setSheet] = useState(null);
   const [cityQ, setCityQ] = useState('');
+  const [world, setWorld] = useState([]);
+  const [searching, setSearching] = useState(false);
+  useEffect(() => {
+    const q = cityQ.trim();
+    setWorld([]); setSearching(false);
+    if (q.length < 3) return;
+    let live = true;
+    setSearching(true);
+    const id = setTimeout(() => {
+      getJson(`https://geocoding-api.open-meteo.com/v1/search?count=10&language=${data.lang || 'ar'}&name=${encodeURIComponent(q)}`)
+        .then((r) => live && setWorld(r.results || [])).catch(() => {}).finally(() => live && setSearching(false));
+    }, 450);
+    return () => { live = false; clearTimeout(id); };
+  }, [cityQ]);
+  const choose = (p) => { setData((d) => ({ ...d, place: p })); setCityQ(''); setSheet(null); };
   const [preview, setPreview] = useState(null);
   const { place = PLACE, method = 21, voice = 'makkah', adhanOn = true, times } = data;
   const day = today(now);
@@ -869,8 +987,6 @@ function Adhan({ data, setData, quran }) {
     } catch (e) { say('تعذر تحديد الموقع', 'اختر مدينتك من القائمة.'); }
   };
   const next = t && (PRAYERS.find((p) => mins(t[p[0]]) > minute) || PRAYERS[0]);
-  const left = next ? (mins(t[next[0]]) - minute + 1440) % 1440 : 0;
-  const ni = next ? PRAYERS.indexOf(next) : -1;
   useEffect(() => {
     if (N && t) notify(place, method, { adhan: !!data.notif, remind: !!data.remind, voice: soundKey(voice), fajr: data.fajr !== false, pre: data.pre || 0, muted: data.muted || {} }).catch(() => say('تعذر تفعيل الإشعار', 'قد تحتاج إلى نسخة APK بدل Expo Go.'));
   }, [data.notif, data.remind, data.pre, JSON.stringify(data.muted), t, place.name, data.lang, voice, data.fajr]);
@@ -882,20 +998,20 @@ function Adhan({ data, setData, quran }) {
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: 16, paddingBottom: 30 }}>
-      <View style={{ borderRadius: 32, padding: 22, backgroundColor: C.hero, alignItems: 'center', overflow: 'hidden', elevation: 6 }}>
-        <Ionicons name="moon" size={150} color="#ffffff10" style={{ position: 'absolute', left: -20, top: -20 }} />
-        <Text style={[S, { color: '#ffffffcc' }]}>{t ? times.hijri + '  |  ' : ''}{place.name}</Text>
-        <Text style={[T, { fontFamily: FQ, fontSize: 40, color: '#fff' }]}>{next ? next[1] : '...'}</Text>
-        <Text style={[T, { fontFamily: FB, fontSize: 52, color: '#fff' }]}>{next ? t[next[0]].slice(0, 5) : '--:--'}</Text>
-        {next && <View style={{ backgroundColor: '#ffffff22', borderRadius: 20, paddingHorizontal: 16, paddingVertical: 6 }}><Text style={[S, { color: '#fff' }]}>بعد {Math.floor(left / 60)} س و{left % 60} د</Text></View>}
-      </View>
+      <Countdown t={t} hijri={t ? times.hijri : ''} place={place.name} />
       {!!error && <Pressable onPress={() => setRetry(retry + 1)}><Text style={[S, { textAlign: 'center', marginTop: 12 }]}>{error} اضغط لإعادة المحاولة.</Text></Pressable>}
-      {t && <View style={{ marginTop: 14, padding: 6, borderRadius: 24, backgroundColor: C.card }}>
-        {PRAYERS.map((p) => { const on = p === next, c = on ? C.on : C.text; return (
-          <View key={p[0]} style={[ROW, { padding: 13, borderRadius: 18, backgroundColor: on ? C.gold : 'transparent' }]}>
-            <Ionicons name={p[2]} size={22} color={on ? C.on : C.gold} /><Text style={[T, { flex: 1, color: c }]}>{p[1]}</Text><Text style={[T, { fontFamily: FB, fontSize: 17, color: c }]}>{t[p[0]].slice(0, 5)}</Text>
-            <Btn label="إسكات أو تفعيل" size={20} color={on ? C.on : C.gold} icon={data.muted?.[p[0]] ? 'notifications-off-outline' : 'notifications'} onPress={() => setData((d) => ({ ...d, muted: { ...d.muted, [p[0]]: !d.muted?.[p[0]] } }))} />
+      {t && <View style={{ marginTop: 14, gap: 8 }}>
+        {PRAYERS.map((p) => { const on = p === next, past = mins(t[p[0]]) <= minute && !on, muted = data.muted?.[p[0]]; return (
+          <View key={p[0]} style={[ROW, { padding: 12, borderRadius: 24, backgroundColor: on ? C.line : C.card, borderWidth: on ? 2 : 1, borderColor: on ? C.gold : C.line, opacity: past ? 0.55 : 1 }]}>
+            <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: on ? C.gold : C.bg, alignItems: 'center', justifyContent: 'center' }}><Ionicons name={p[2]} size={22} color={on ? C.on : C.gold} /></View>
+            <View style={{ flex: 1 }}>
+              <Text style={[T, { fontFamily: FB, fontSize: 17 }]}>{p[1]}</Text>
+              {(on || past) && <Text style={[S, { fontSize: 11, color: on ? C.gold : C.sub }]}>{on ? 'الصلاة القادمة' : 'مضى وقتها'}</Text>}
+            </View>
+            <Text style={[T, { fontFamily: FB, fontSize: 21 }]}>{t[p[0]].slice(0, 5)}</Text>
+            <Btn label="إسكات أو تفعيل" size={22} color={muted ? C.sub : C.gold} icon={muted ? 'notifications-off-outline' : 'notifications'} onPress={() => setData((d) => ({ ...d, muted: { ...d.muted, [p[0]]: !d.muted?.[p[0]] } }))} />
           </View>); })}
+        {!!t.Sunrise && <Text style={[S, { textAlign: 'center' }]}>الشروق: {t.Sunrise.slice(0, 5)}</Text>}
       </View>}
       <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginTop: 14 }}>
         {[['calendar', 'مواقيت الأيام القادمة', '30', 'month'], ['compass', 'اتجاه القبلة', '', 'qibla'], ['location', 'الموقع المختار', place.name, 'city'], ['volume-high', 'صوت الأذان', (VOICES.find((v) => v[0] === voice) || VOICES[0])[1], 'voice']].map(([icon, name, info, id]) => (
@@ -911,20 +1027,39 @@ function Adhan({ data, setData, quran }) {
       {sheet === 'qibla' && <Qibla place={place} onClose={() => setSheet(null)} />}
 
       <Sheet visible={sheet === 'city'} title="اختر الموقع" onClose={() => setSheet(null)}>
-        <SearchBar value={cityQ} onChange={setCityQ} placeholder="ابحث عن مدينة" />
-        <ScrollView keyboardShouldPersistTaps="handled">
-          {Loc && <Option icon="navigate" title="استعمال موقعي الحالي" on={!!place.gps} onPress={locate} />}
-          {CITIES.filter(([n]) => norm(n).includes(norm(cityQ))).map(([name, lat, lon]) => <Option key={name} icon="location-outline" title={name} on={!place.gps && place.name === name} onPress={() => { setData((d) => ({ ...d, place: { name, lat, lon } })); setSheet(null); }} />)}
+        <SearchBar value={cityQ} onChange={setCityQ} placeholder="ابحث عن أي مدينة في العالم" />
+        <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}>
+          {Loc && <Pressable onPress={locate} style={({ pressed }) => [ROW, { padding: 16, marginBottom: 14, borderRadius: 26, backgroundColor: C.hero, opacity: pressed ? 0.6 : 1 }]}>
+            <Ionicons name="navigate-circle" size={42} color="#fff" />
+            <View style={{ flex: 1 }}><Text style={[T, { color: '#fff', fontFamily: FB }]}>استعمال موقعي الحالي</Text><Text style={[S, { color: '#ffffffcc' }]}>{place.gps ? place.name : 'أدق المواقيت واتجاه القبلة'}</Text></View>
+            {!!place.gps && <Ionicons name="checkmark-circle" size={24} color="#fff" />}
+          </Pressable>}
+          {searching && <ActivityIndicator color={C.gold} style={{ marginBottom: 10 }} />}
+          {world.map((c) => <Option key={c.id} icon="earth" title={c.name} sub={[c.admin1, c.country].filter(Boolean).join('، ')} onPress={() => choose({ name: c.name, lat: +c.latitude.toFixed(2), lon: +c.longitude.toFixed(2) })} />)}
+          <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 }}>
+            {CITIES.filter(([n]) => norm(n).includes(norm(cityQ))).map(([name, lat, lon]) => { const on = !place.gps && place.name === name; return (
+              <Pressable key={name} onPress={() => choose({ name, lat, lon })} style={{ width: '48.5%', minHeight: 54, justifyContent: 'center', padding: 10, borderRadius: 18, backgroundColor: on ? C.gold : C.card, borderWidth: 1, borderColor: on ? C.gold : C.line }}>
+                <Text style={[T, { textAlign: 'center', fontSize: 14, color: on ? C.on : C.text }]}>{name}</Text>
+              </Pressable>); })}
+          </View>
         </ScrollView>
       </Sheet>
       <Sheet visible={sheet === 'voice'} title="اختر الأذان" onClose={() => { player.pause(); setSheet(null); }}>
-        <ScrollView>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          {[['أصوات مدمجة (تعمل دون إنترنت)', VOICES.filter((v) => LOCAL[v[0]]).concat([['fajr', LOCAL.fajr[1]]])], ['أصوات عبر الإنترنت', VOICES.filter((v) => !LOCAL[v[0]])]].map(([head, items]) => (
+            <View key={head}>
+              <Text style={[T, { fontFamily: FB, marginTop: 8, marginBottom: 10 }]}>{head}</Text>
+              {items.map(([id, n]) => {
+                const current = preview === id, playing = status.playing && current;
+                return <View key={id}>
+                  <Option icon={playing ? 'volume-high' : LOCAL[id] ? 'notifications' : 'cloud-outline'} title={n} sub={id === 'fajr' ? 'للاستماع: يُستعمل تلقائياً في الفجر' : ''} on={voice === id} onPress={() => (id === 'fajr' ? sound(id) : setData((d) => ({ ...d, voice: id })))}
+                    end={current && status.isBuffering ? <ActivityIndicator color={C.gold} /> : <Btn label="استماع" icon={playing ? 'pause-circle' : 'play-circle'} size={36} color={C.gold} onPress={() => (playing ? player.pause() : sound(id))} />} />
+                  {playing && <View style={{ height: 4, borderRadius: 2, backgroundColor: C.line, flexDirection: 'row-reverse', marginTop: -4, marginBottom: 10, marginHorizontal: 14 }}><View style={{ height: 4, borderRadius: 2, backgroundColor: C.gold, width: (status.duration ? Math.min(100, (status.currentTime / status.duration) * 100) : 0) + '%' }} /></View>}
+                </View>;
+              })}
+            </View>))}
+          <Text style={[S, { marginVertical: 8 }]}>تنبيه الأذان والتطبيق مغلق يستعمل الأصوات المدمجة فقط. عند اختيار صوت آخر يُسمع أذان الحرم المكي.</Text>
           <SearchBar value={data.adhanUrl || ''} onChange={(u) => setData((d) => ({ ...d, adhanUrl: u.trim() }))} placeholder="رابط mp3 لأذان آخر (https://...)" />
-          {VOICES.map(([id, n]) => {
-            const playing = status.playing && preview === id;
-            return <Option key={id} icon={LOCAL[id] ? 'notifications' : 'cloud-outline'} title={n} sub={LOCAL[id] ? 'يخدم والتطبيق مسدود' : 'داخل التطبيق، بالإنترنت'} on={voice === id} onPress={() => setData((d) => ({ ...d, voice: id }))}
-              end={<Btn label="استماع" icon={playing ? 'pause-circle' : 'play-circle'} size={34} color={C.gold} onPress={() => (playing ? player.pause() : sound(id))} />} />;
-          })}
         </ScrollView>
       </Sheet>
     </ScrollView>
@@ -1049,6 +1184,7 @@ function Settings({ data, set, onClose }) {
         <View style={card}>
           {toggle('save', '#8c3b52', 'حفظ السور المسموعة', 'باش تسمعها من بعد بلا إنترنت', data.keep !== false, (v) => set({ keep: v }))}
           {Live && <View style={{ marginTop: 8 }}><Chip icon="add-circle" text="أضف الويدجت للشاشة الرئيسية" onPress={() => { if (!Live.pin()) say('الويدجت', 'اضغط مطولاً على الشاشة الرئيسية واختر ويدجت تلاوة.'); }} /></View>}
+          {Live?.pinQuran && <View style={{ marginTop: 8 }}><Chip icon="headset" text="أضف ويدجت القرآن" onPress={() => { if (!Live.pinQuran()) say('الويدجت', 'اضغط مطولاً على الشاشة الرئيسية واختر ويدجت تلاوة.'); }} /></View>}
         </View>
 
         {head('calculator', 'طريقة الحساب')}
@@ -1075,16 +1211,18 @@ function NextPrayer({ data, onPress }) {
 const SurahRow = React.memo(function SurahRow({ k, on, liked, saved, pct, removable, offline, api }) {
   const i = info(k);
   return (
-    <Pressable onPress={() => api.current.play(k)} style={({ pressed }) => [ROW, { padding: 12, marginBottom: 8, borderRadius: 20, backgroundColor: on ? C.line : C.card, borderWidth: 1, borderColor: on ? C.gold : 'transparent', opacity: pressed ? 0.6 : 1, overflow: 'hidden' }]}>
+    <Pressable onPress={() => api.current.play(k)} style={({ pressed }) => [ROW, { padding: 12, marginBottom: 8, borderRadius: 20, backgroundColor: on ? C.line : C.card, borderWidth: saved ? 1.5 : 1, borderColor: on ? C.gold : saved ? C.gold + '80' : 'transparent', opacity: pressed ? 0.6 : 1, overflow: 'hidden' }]}>
+      {saved && <View style={{ position: 'absolute', top: 0, bottom: 0, right: 0, left: 0, backgroundColor: C.gold + '14' }} />}
+      {saved && <View style={{ position: 'absolute', top: 0, bottom: 0, right: 0, width: 5, backgroundColor: C.gold }} />}
       <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: on ? C.gold : C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={[T, { textAlign: 'center', fontFamily: FB, color: on ? C.on : C.gold }]}>{i.n}</Text></View>
-      <View style={{ flex: 1 }}><Text style={[T, { fontFamily: FQ, fontSize: 21, color: on ? C.gold : C.text }]}>{i.name}</Text><Text style={S}>{AYAT[i.n - 1]} آية، {i.r.name}</Text>{removable && <Text style={[S, { fontSize: 11, color: C.gold }]}>{offline ? 'بدون إنترنت' : 'تحتاج إنترنت'}</Text>}</View>
+      <View style={{ flex: 1 }}><Text style={[T, { fontFamily: FQ, fontSize: 21, color: on ? C.gold : C.text }]}>{i.name}</Text><Text style={S}>{AYAT[i.n - 1]} آية، {i.r.name}</Text>{saved && <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 4, alignSelf: 'flex-end', marginTop: 4, paddingHorizontal: 8, borderRadius: 10, backgroundColor: C.gold }}><Ionicons name="checkmark-done" size={12} color={C.on} /><Text style={[S, { fontSize: 10, color: C.on }]}>محمّلة</Text></View>}{removable && <Text style={[S, { fontSize: 11, color: C.gold }]}>{offline ? 'بدون إنترنت' : 'تحتاج إنترنت'}</Text>}</View>
       <Btn label="المفضلة" size={22} icon={liked ? 'heart' : 'heart-outline'} color={liked ? C.gold : C.sub} onPress={() => api.current.fav(k)} />
       {pct !== undefined ? (
         <Pressable accessibilityLabel="إلغاء التحميل" hitSlop={8} onPress={() => api.current.download(k)} style={{ minWidth: 44, alignItems: 'center' }}>
           <Ionicons name="close-circle" size={22} color="#e5484d" />
           <Text style={[S, { textAlign: 'center', fontSize: 11, color: C.gold }]}>{pct}%</Text>
         </Pressable>
-      ) : <Btn label="تحميل" size={22} icon={saved ? 'checkmark-circle' : 'cloud-download-outline'} color={saved ? C.gold : C.sub} onPress={() => api.current.download(k)} />}
+      ) : <Btn label="تحميل" size={22} icon={saved ? (removable ? 'checkmark-circle' : 'trash-outline') : 'cloud-download-outline'} color={saved ? (removable ? C.gold : '#e5484d') : C.sub} onPress={() => api.current.download(k)} />}
       {removable && <Btn label="إزالة من القائمة" size={22} icon="trash-outline" color={C.sub} onPress={() => api.current.removeHeard(k)} />}
       {pct !== undefined && <View style={{ position: 'absolute', bottom: 0, right: 0, height: 3, backgroundColor: C.gold, width: pct + '%' }} />}
     </Pressable>
@@ -1162,7 +1300,7 @@ function Seek({ time, total, onSeek }) {
 
 function Main() {
   const { width } = useWindowDimensions();
-  const player = useAudioPlayer(null, { updateInterval: 500 });
+  const player = useAudioPlayer(null, { updateInterval: 250 });
   const status = useAudioPlayerStatus(player);
   const [reciter, setReciter] = useState('afs');
   const [track, setTrack] = useState(null);
@@ -1280,18 +1418,20 @@ function Main() {
     if (!FS) return say('التحميل غير متاح هنا', 'افتح التطبيق على هاتفك لتحميل السور.');
     if (dl.current[k]) return cancel(k);
     if (data.downs.includes(k)) {
-      return say('حذف التحميل؟', 'سورة ' + info(k).name, [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => {
+      return say('حذف التحميل؟', 'سورة ' + info(k).name + '، ' + info(k).r.name, [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => {
         if (!(data.heard || []).includes(k)) removeFile(k);
         setData((d) => ({ ...d, downs: d.downs.filter((v) => v !== k) }));
       } }]);
     }
-    try { if (await fetchFile(k)) keepDown(k); } catch (e) { failed(); }
+    say('تحميل السورة؟', 'سورة ' + info(k).name + '، ' + info(k).r.name, [{ text: 'إلغاء', style: 'cancel' }, { text: 'تحميل', onPress: async () => {
+      try { if (await fetchFile(k)) keepDown(k); } catch (e) { failed(); }
+    } }], 'cloud-download');
   };
-  const removeHeard = (k) => {
+  const removeHeard = (k) => say('إزالة من السجل؟', 'سورة ' + info(k).name, [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => {
     cancel(k);
     if (!data.downs.includes(k)) removeFile(k);
     setData((d) => ({ ...d, heard: d.heard.filter((v) => v !== k) }));
-  };
+  } }]);
   const clearHeard = () => say('مسح سجل الاستماع؟', 'السور المحمّلة كتبقى.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => {
     (data.heard || []).forEach((k) => { cancel(k); if (!data.downs.includes(k)) removeFile(k); });
     setData((d) => ({ ...d, heard: [] }));
@@ -1312,7 +1452,7 @@ function Main() {
   const downloadAll = () => {
     if (!FS) return say('التحميل غير متاح هنا', 'افتح التطبيق على هاتفك لتحميل السور.');
     if (bulk) return;
-    say('تحميل المصحف كامل؟', 'الحجم يقدر يفوت 1 جيغا. الأحسن تستعمل Wi-Fi وتخلي التطبيق محلول.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'تحميل', onPress: () => startBulk(reciter) }]);
+    say('تحميل المصحف كامل؟', 'الحجم يقدر يفوت 1 جيغا. الأحسن تستعمل Wi-Fi وتخلي التطبيق محلول.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'تحميل', onPress: () => startBulk(reciter) }], 'cloud-download');
   };
   const cancelBulk = () => { stopBulk.current = true; if (bulk) cancel(bulk.k); };
   const bulkBar = bulk && (
@@ -1441,6 +1581,42 @@ function Main() {
   };
 
   const now = track && info(track);
+
+  // السحب داخل شاشة الاستماع: لليمين = السورة التالية، لليسار = السابقة
+  const slide = useRef(new Animated.Value(0)).current;
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const swipe = useRef(PanResponder.create({
+    onMoveShouldSetPanResponderCapture: (e, g) => Math.abs(g.dx) > 24 && Math.abs(g.dx) > Math.abs(g.dy) * 2,
+    onPanResponderTerminationRequest: () => false,
+    onPanResponderMove: (e, g) => slide.setValue(g.dx * 0.5),
+    onPanResponderRelease: (e, g) => {
+      if (Math.abs(g.dx) > 70) { Vibration.vibrate(20); stepRef.current(g.dx > 0 ? 1 : -1); }
+      Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start();
+    },
+    onPanResponderTerminate: () => Animated.spring(slide, { toValue: 0, useNativeDriver: true }).start(),
+  })).current;
+
+  // ويدجت القرآن
+  useEffect(() => {
+    const k = track || data.last;
+    if (ready && k) Live?.quran?.('سورة ' + info(k).name, info(k).r.name, !!status.playing);
+  }, [ready, track, data.last, status.playing]);
+  const widgetAction = useRef(null);
+  widgetAction.current = (action) => {
+    if (action !== 'toggle' && action !== 'next' && action !== 'prev') return;
+    const by = action === 'next' ? 1 : action === 'prev' ? -1 : 0;
+    if (track) return by ? step(by) : toggle();
+    const [r, n] = (data.last || reciter + ':1').split(':');
+    const m = Math.max(1, Math.min(114, +n + by));
+    play(r + ':' + m, by ? 0 : data.pos);
+  };
+  useEffect(() => {
+    if (!ready || !Live?.takeAction) return;
+    const sub = Live.addListener('onQuranAction', (e) => widgetAction.current(e.action));
+    widgetAction.current(Live.takeAction());
+    return () => sub.remove();
+  }, [ready]);
   const peek = (by) => {
     if (!track) return null;
     const q = playlist.current, i = q.indexOf(track);
@@ -1464,7 +1640,13 @@ function Main() {
       <StatusBar barStyle={data.dark === false ? 'dark-content' : 'light-content'} backgroundColor={C.bg} />
       <View style={{ paddingHorizontal: 16, paddingTop: 8 }}>
         <View style={[ROW, { gap: 18 }]}>
-          <Text style={[T, { flex: 1, fontFamily: FQ, fontSize: 30, color: C.gold }]}>تلاوة</Text>
+          <View style={{ flex: 1, flexDirection: 'row-reverse', alignItems: 'center', gap: 10 }}>
+            <Star size={46} color={C.gold}><View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: C.gold, alignItems: 'center', justifyContent: 'center' }}><Ionicons name="book" size={15} color={C.on} /></View></Star>
+            <View>
+              <RNText style={{ fontFamily: 'ArefRuqaa_700Bold', fontSize: 30, lineHeight: 42, color: C.gold, textAlign: 'right' }}>تلاوة</RNText>
+              <RNText style={{ fontFamily: 'Tajawal_500Medium', fontSize: 12, letterSpacing: 3, color: C.sub, textAlign: 'right', marginTop: -6 }}>Tilawah</RNText>
+            </View>
+          </View>
           <Btn label="الوضع الليلي" icon={data.dark === false ? 'moon' : 'sunny'} color={C.gold} onPress={() => set({ dark: data.dark === false })} />
           <Btn label="الإعدادات" icon="settings-sharp" color={C.gold} onPress={() => setSettings(true)} />
         </View>
@@ -1501,7 +1683,7 @@ function Main() {
           {status.isBuffering ? <ActivityIndicator color="#fff" /> : <Btn label="تشغيل أو إيقاف" icon={status.playing ? 'pause' : 'play'} size={30} color="#fff" onPress={toggle} />}
         </Pressable>
       )}
-      {verses === 'home' && <Verses surah={vk.n} url={vk.r.url} time={track ? status.currentTime || 0 : 0} playing={status.playing} onToggle={track ? toggle : () => play(vKey)} onSeek={(v) => track && player.seekTo(v)} onClose={() => setVerses(false)} />}
+      {verses === 'home' && <Verses surah={vk.n} url={vk.r.url} time={track ? status.currentTime || 0 : 0} duration={track ? status.duration || 0 : 0} playing={status.playing} onToggle={track ? toggle : () => play(vKey)} onSeek={(v) => track && player.seekTo(v)} onClose={() => setVerses(false)} />}
       {settings && <Settings data={data} set={set} onClose={() => setSettings(false)} />}
       {tool === 'wird' && <Wird khatma={data.khatma} save={(khatma) => set({ khatma })} onClose={() => setTool(null)} />}
       {tool === 'azkar' && <Azkar onClose={() => setTool(null)} />}
@@ -1514,6 +1696,7 @@ function Main() {
       <Modal visible={open && !!now} animationType="slide" onRequestClose={() => setOpen(false)}>
         {now && (
           <ScrollView style={{ backgroundColor: C.bg }} contentContainerStyle={{ paddingBottom: 30 }} showsVerticalScrollIndicator={false}>
+            <Animated.View {...swipe.panHandlers} style={{ transform: [{ translateX: slide }] }}>
             <View style={{ backgroundColor: now.r.color, paddingTop: 44, paddingBottom: 58, alignItems: 'center', borderBottomLeftRadius: 48, borderBottomRightRadius: 48, overflow: 'hidden' }}>
               <View style={{ position: 'absolute', width: 260, height: 260, borderRadius: 130, top: -110, left: -70, backgroundColor: '#ffffff14' }} />
               <View style={{ position: 'absolute', width: 200, height: 200, borderRadius: 100, bottom: -80, right: -60, backgroundColor: '#00000022' }} />
@@ -1525,6 +1708,7 @@ function Main() {
               <Disc playing={status.playing} n={now.n} name={now.name} />
               <Text style={[T, { color: '#fff', textAlign: 'center', fontFamily: FB, fontSize: 19, marginTop: 14 }]}>{now.r.name}</Text>
               <Text style={[S, { color: '#ffffffbb', textAlign: 'center' }]}>{AYAT[now.n - 1]} آية</Text>
+              <Text style={[S, { color: '#ffffff99', textAlign: 'center', fontSize: 11, marginTop: 6 }]}>اسحب يميناً للسورة التالية، ويساراً للسابقة</Text>
             </View>
             <View style={{ paddingHorizontal: 16 }}>
               <View style={{ marginTop: -36, padding: 18, borderRadius: 32, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, elevation: 8 }}>
@@ -1554,8 +1738,9 @@ function Main() {
                 {SLEEPS.map((m) => <Pressable key={m} onPress={() => setSleep({ m, at: m ? Date.now() + m * 60000 : 0 })} style={{ minWidth: 44, alignItems: 'center', paddingVertical: 7, paddingHorizontal: 10, borderRadius: 16, backgroundColor: sleep.m === m ? C.gold : C.line }}><Text style={[S, { color: sleep.m === m ? C.on : C.text }]}>{m ? String(m) : '✕'}</Text></Pressable>)}
               </View>
               <LiveAyah player={player} live surah={now.n} url={now.r.url} onAll={() => setVerses('player')} />
-              {verses === 'player' && <Verses surah={now.n} url={now.r.url} time={status.currentTime || 0} playing={status.playing} onToggle={toggle} onSeek={(v) => player.seekTo(v)} onClose={() => setVerses(false)} />}
+              {verses === 'player' && <Verses surah={now.n} url={now.r.url} time={status.currentTime || 0} duration={status.duration || 0} playing={status.playing} onToggle={toggle} onSeek={(v) => player.seekTo(v)} onClose={() => setVerses(false)} />}
             </View>
+            </Animated.View>
           </ScrollView>
         )}
       </Modal>
@@ -1581,5 +1766,5 @@ class Guard extends React.Component {
 export default function App() {
   const [loaded, error] = useFonts({ Tajawal_500Medium, Tajawal_800ExtraBold, Amiri_700Bold, Cairo_500Medium, Cairo_800ExtraBold, Almarai_400Regular, Almarai_800ExtraBold, Changa_500Medium, Changa_800ExtraBold, ElMessiri_500Medium, ElMessiri_700Bold, ReemKufi_500Medium, ReemKufi_700Bold, NotoKufiArabic_500Medium, NotoKufiArabic_800ExtraBold, IBMPlexSansArabic_500Medium, IBMPlexSansArabic_700Bold, ScheherazadeNew_500Medium, ScheherazadeNew_700Bold, ArefRuqaa_400Regular, ArefRuqaa_700Bold, Lateef_500Medium, Lateef_800ExtraBold });
   if (!loaded && !error) return <View style={{ flex: 1, backgroundColor: C.bg }} />;
-  return <SafeAreaProvider><Guard><Main /></Guard></SafeAreaProvider>;
+  return <SafeAreaProvider><Guard><Main /><Dialog /></Guard></SafeAreaProvider>;
 }

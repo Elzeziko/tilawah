@@ -10,6 +10,7 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
+import android.view.View
 import android.widget.RemoteViews
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -55,7 +56,7 @@ object PrayerLive {
         return
       }
       if (live) show(context, next) else NotificationManagerCompat.from(context).cancel(ID)
-      if (ids.isNotEmpty()) updateWidgets(context, ids, next)
+      if (ids.isNotEmpty()) updateWidgets(context, ids, next, list)
       if (live || ids.isNotEmpty()) schedule(context, next.getLong("at"))
       else alarms(context).cancel(broadcast(context, 1))
     } catch (e: Exception) {
@@ -68,16 +69,30 @@ object PrayerLive {
       PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
     }
 
-  private fun updateWidgets(context: Context, ids: IntArray, next: JSONObject) {
-    val views = RemoteViews(context.packageName, R.layout.prayer_widget)
-    views.setTextViewText(R.id.widget_title, next.getString("title"))
-    views.setTextViewText(R.id.widget_name, next.optString("name"))
-    views.setTextViewText(R.id.widget_clock, next.optString("clock"))
-    val base = SystemClock.elapsedRealtime() + (next.getLong("at") - System.currentTimeMillis())
-    views.setChronometerCountDown(R.id.widget_time_left, true)
-    views.setChronometer(R.id.widget_time_left, base, "-%s", true)
-    openApp(context)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
-    AppWidgetManager.getInstance(context).updateAppWidget(ids, views)
+  // كل ويدجت كيتكيف مع الحجم ديالو: صغير، متوسط، كبير (فيه الصلوات الخمس)
+  private fun updateWidgets(context: Context, ids: IntArray, next: JSONObject, list: JSONArray) {
+    val manager = AppWidgetManager.getInstance(context)
+    val upcoming = (0 until list.length()).map { list.getJSONObject(it) }
+      .filter { it.getLong("at") > System.currentTimeMillis() }.take(5)
+    val cells = intArrayOf(R.id.widget_p1, R.id.widget_p2, R.id.widget_p3, R.id.widget_p4, R.id.widget_p5)
+    for (id in ids) {
+      val height = manager.getAppWidgetOptions(id).getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 110)
+      val views = RemoteViews(context.packageName, R.layout.prayer_widget)
+      views.setViewVisibility(R.id.widget_title, if (height < 100) View.GONE else View.VISIBLE)
+      views.setViewVisibility(R.id.widget_list, if (height < 170) View.GONE else View.VISIBLE)
+      views.setTextViewText(R.id.widget_title, next.getString("title"))
+      views.setTextViewText(R.id.widget_name, next.optString("name"))
+      views.setTextViewText(R.id.widget_clock, next.optString("clock"))
+      cells.forEachIndexed { i, cell ->
+        val item = upcoming.getOrNull(i)
+        views.setTextViewText(cell, if (item == null) "" else item.optString("name") + "\n" + item.optString("clock"))
+      }
+      val base = SystemClock.elapsedRealtime() + (next.getLong("at") - System.currentTimeMillis())
+      views.setChronometerCountDown(R.id.widget_time_left, true)
+      views.setChronometer(R.id.widget_time_left, base, "-%s", true)
+      openApp(context)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
+      manager.updateAppWidget(id, views)
+    }
   }
 
   fun pin(context: Context): Boolean {
