@@ -7,14 +7,13 @@ class PrayerNotifModule : Module() {
   override fun definition() = ModuleDefinition {
     Name("PrayerNotif")
 
-    Function("show") { json: String ->
-      appContext.reactContext?.let { PrayerLive.save(it.applicationContext, json) }
+    Function("show") { json: String, live: Boolean ->
+      appContext.reactContext?.let { PrayerLive.save(it.applicationContext, json, live) }
       Unit
     }
 
-    Function("hide") {
-      appContext.reactContext?.let { PrayerLive.clear(it.applicationContext) }
-      Unit
+    Function("pin") {
+      appContext.reactContext?.let { PrayerLive.pin(it.applicationContext) } ?: false
     }
   }
 }

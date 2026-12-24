@@ -4,6 +4,8 @@ import android.app.AlarmManager
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -21,23 +23,23 @@ object PrayerLive {
   private const val CHANNEL = "prayer_live"
   private const val ID = 7001
 
-  fun save(context: Context, json: String) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json).apply()
-    refresh(context, json)
+  // القائمة كتتحفظ ديما (للويدجت)، و live كيتحكم فالإشعار وحدو
+  fun save(context: Context, json: String, live: Boolean) {
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+      .putString(KEY, json)
+      .putBoolean("live", live)
+      .apply()
+    refresh(context)
   }
 
-  fun clear(context: Context) {
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY).apply()
-    alarms(context).cancel(broadcast(context, 1))
-    NotificationManagerCompat.from(context).cancel(ID)
-  }
+  private fun widgetIds(context: Context): IntArray =
+    AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, PrayerWidget::class.java))
 
-  fun refresh(context: Context, fresh: String? = null) {
+  fun refresh(context: Context) {
     try {
-      val json = fresh
-        ?: context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
-        ?: return
-      val list = JSONArray(json)
+      val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+      val list = JSONArray(prefs.getString(KEY, null) ?: return)
+      val live = prefs.getBoolean("live", true)
       val now = System.currentTimeMillis()
       var next: JSONObject? = null
       for (i in 0 until list.length()) {
@@ -47,15 +49,42 @@ object PrayerLive {
           break
         }
       }
+      val ids = widgetIds(context)
       if (next == null) {
         NotificationManagerCompat.from(context).cancel(ID)
         return
       }
-      show(context, next)
-      schedule(context, next.getLong("at"))
+      if (live) show(context, next) else NotificationManagerCompat.from(context).cancel(ID)
+      if (ids.isNotEmpty()) updateWidgets(context, ids, next)
+      if (live || ids.isNotEmpty()) schedule(context, next.getLong("at"))
+      else alarms(context).cancel(broadcast(context, 1))
     } catch (e: Exception) {
       android.util.Log.w("PrayerLive", "refresh failed", e)
     }
+  }
+
+  private fun openApp(context: Context): PendingIntent? =
+    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
+      PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    }
+
+  private fun updateWidgets(context: Context, ids: IntArray, next: JSONObject) {
+    val views = RemoteViews(context.packageName, R.layout.prayer_widget)
+    views.setTextViewText(R.id.widget_title, next.getString("title"))
+    views.setTextViewText(R.id.widget_name, next.optString("name"))
+    views.setTextViewText(R.id.widget_clock, next.optString("clock"))
+    val base = SystemClock.elapsedRealtime() + (next.getLong("at") - System.currentTimeMillis())
+    views.setChronometerCountDown(R.id.widget_time_left, true)
+    views.setChronometer(R.id.widget_time_left, base, "-%s", true)
+    openApp(context)?.let { views.setOnClickPendingIntent(R.id.widget_root, it) }
+    AppWidgetManager.getInstance(context).updateAppWidget(ids, views)
+  }
+
+  fun pin(context: Context): Boolean {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+    val manager = AppWidgetManager.getInstance(context)
+    if (!manager.isRequestPinAppWidgetSupported) return false
+    return manager.requestPinAppWidget(ComponentName(context, PrayerWidget::class.java), null, null)
   }
 
   private fun show(context: Context, next: JSONObject) {
@@ -83,11 +112,7 @@ object PrayerLive {
       .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
       .setDeleteIntent(broadcast(context, 2))
 
-    context.packageManager.getLaunchIntentForPackage(context.packageName)?.let {
-      builder.setContentIntent(
-        PendingIntent.getActivity(context, 0, it, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-      )
-    }
+    openApp(context)?.let { builder.setContentIntent(it) }
 
     val manager = NotificationManagerCompat.from(context)
     if (manager.areNotificationsEnabled()) {

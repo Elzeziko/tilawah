@@ -171,6 +171,40 @@ const WORDS = {
   'الوقت المتبقي للصلاة القادمة': ['Temps avant la prière', 'Time to next prayer'],
   'كتسمع دابا': ['En lecture', 'Now playing'],
   'تحميل': ['Télécharger', 'Download'],
+  'التفسير الميسر': ['Tafsir Muyassar', 'Tafsir Muyassar'],
+  'اضغط مطولاً على آية لعرض تفسيرها': ['Appui long sur un verset pour le tafsir', 'Long press a verse for tafsir'],
+  'تعذر جلب التفسير. تحقق من الإنترنت.': ['Tafsir indisponible. Vérifiez Internet.', 'Tafsir unavailable. Check internet.'],
+  'اليوم': ['Aujourd’hui', 'Today'],
+  'من الختمة': ['de la khatma', 'of khatma'],
+  'الجزء': ['Juz', 'Juz'],
+  'أيام باقية': ['jours restants', 'days left'],
+  'ختمات': ['khatmas', 'khatmas'],
+  'ورد اليوم': ['Wird du jour', 'Today’s wird'],
+  'السابقة': ['Précédente', 'Previous'],
+  'الدورات': ['Tours', 'Rounds'],
+  'المجموع': ['Total', 'Total'],
+  'تصفير العداد': ['Remettre à zéro', 'Reset'],
+  'سمعتها': ['Écoutées', 'Played'],
+  'مسح السجل': ['Effacer l’historique', 'Clear history'],
+  'بدون إنترنت': ['Hors ligne', 'Offline'],
+  'تحتاج إنترنت': ['En ligne', 'Needs internet'],
+  'المصحف كامل': ['Tout le Coran', 'Full Quran'],
+  'تذكيرات الأذكار وسورة الكهف': ['Rappels adhkar et Al-Kahf', 'Adhkar and Al-Kahf reminders'],
+  'الصباح والمساء ويوم الجمعة': ['Matin, soir et vendredi', 'Morning, evening, Friday'],
+  'تنبيه قبل الصلاة (يحتاج تفعيل تنبيه الأذان)': ['Rappel avant la prière (alerte adhan requise)', 'Pre-prayer alert (needs adhan alert)'],
+  'بدون': ['Aucun', 'Off'],
+  'الويدجت والتخزين': ['Widget et stockage', 'Widget and storage'],
+  'حفظ السور المسموعة': ['Garder les sourates écoutées', 'Keep played surahs'],
+  'باش تسمعها من بعد بلا إنترنت': ['Pour les réécouter hors ligne', 'Replay them offline'],
+  'أضف الويدجت للشاشة الرئيسية': ['Ajouter le widget', 'Add home widget'],
+  'إلغاء': ['Annuler', 'Cancel'],
+  'حذف': ['Supprimer', 'Delete'],
+  'اقرأ الورد': ['Lire le wird', 'Read wird'],
+  'قرأته من المصحف': ['Lu dans le Mushaf', 'Read in Mushaf'],
+  'بدء ختمة جديدة': ['Nouvelle khatma', 'New khatma'],
+  'مدة الختمة': ['Durée', 'Duration'],
+  'أذكار الصباح': ['Adhkar du matin', 'Morning adhkar'],
+  'أذكار المساء': ['Adhkar du soir', 'Evening adhkar'],
   'الأحد': ['Dimanche', 'Sunday'],
   'الاثنين': ['Lundi', 'Monday'],
   'الثلاثاء': ['Mardi', 'Tuesday'],
@@ -310,6 +344,26 @@ function Verses({ surah, url, time, playing, onToggle, onSeek, onClose }) {
   const count = useRef(0);
   const wait = useRef(false);
   const { ayahs, marks, failed, again, active } = useAyat(surah, url, time);
+  const [showAll, setShowAll] = useState(false);
+  const [opened, setOpened] = useState({});
+  const [tafsir, setTafsir] = useState(null);
+  const [tafsirFailed, setTafsirFailed] = useState(false);
+  const need = showAll || Object.values(opened).some(Boolean);
+  useEffect(() => {
+    if (!need || tafsir) return;
+    let live = true;
+    setTafsirFailed(false);
+    (async () => {
+      const key = 'tafsir:' + surah;
+      let list = JSON.parse((await AsyncStorage.getItem(key)) || 'null');
+      if (!list) {
+        list = (await getJson(`https://api.alquran.cloud/v1/surah/${surah}/ar.muyassar`)).data.ayahs.map((a) => a.text);
+        AsyncStorage.setItem(key, JSON.stringify(list)).catch(() => {});
+      }
+      if (live) setTafsir(list);
+    })().catch(() => { if (live) { setTafsirFailed(true); setShowAll(false); setOpened({}); } });
+    return () => { live = false; };
+  }, [need, surah]);
   const ref = useRef(null);
   const at = (n) => (marks || []).find((m) => +m.ayah === n);
   useEffect(() => {
@@ -336,6 +390,10 @@ function Verses({ surah, url, time, playing, onToggle, onSeek, onClose }) {
   }, [active, ayahs]);
   return (
     <Sheet visible title={tr('سورة') + ' ' + SURAHS[surah - 1]} onClose={onClose}>
+      <View style={{ flexDirection: 'row-reverse', alignItems: 'center', gap: 8, marginBottom: 8 }}>
+        <Pill text="التفسير الميسر" on={showAll} onPress={() => setShowAll(!showAll)} />
+        <Text style={[S, { flex: 1, fontSize: 11 }]}>{tafsirFailed ? 'تعذر جلب التفسير. تحقق من الإنترنت.' : 'اضغط مطولاً على آية لعرض تفسيرها'}</Text>
+      </View>
       {marks && !marks.length && <Text style={[S, { textAlign: 'center', marginBottom: 8 }]}>تتبع الآيات مع الصوت غير متاح لهذا القارئ حالياً.</Text>}
       {!!marks?.length && <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
         <Pill text="تكرار للحفظ" on={!!rep} onPress={() => { count.current = 0; setRep(rep ? null : { times: 3 }); }} />
@@ -344,11 +402,14 @@ function Verses({ surah, url, time, playing, onToggle, onSeek, onClose }) {
       {rep && <Text style={[S, { marginBottom: 8, textAlign: 'center' }]}>{rep.from ? 'المقطع: ' + rep.from + ' - ' + rep.to + '. اضغط آية لاحقة لتمديده.' : 'اضغط على آية البداية، ثم على آية النهاية.'}</Text>}
       {failed ? <Option icon="refresh" title="تعذر جلب الآيات" sub="تحقق من الإنترنت ثم أعد المحاولة" onPress={again} />
         : !ayahs ? <ActivityIndicator color={C.gold} /> : (
-          <FlatList ref={ref} data={ayahs} keyExtractor={(a) => String(a.n)} initialNumToRender={12} extraData={[active, rep]}
+          <FlatList ref={ref} data={ayahs} keyExtractor={(a) => String(a.n)} initialNumToRender={12} extraData={[active, rep, showAll, opened, tafsir]}
             onScrollToIndexFailed={({ index, averageItemLength }) => { ref.current?.scrollToOffset({ offset: index * averageItemLength }); setTimeout(() => ref.current?.scrollToIndex({ index, viewPosition: 0.35 }), 300); }}
             renderItem={({ item }) => { const on = item.n === active; return (
-              <Pressable onPress={() => tap(item.n)} style={{ padding: 16, marginBottom: 8, borderRadius: 20, backgroundColor: on || (rep?.from <= item.n && item.n <= rep?.to) ? C.line : C.card, borderWidth: 1, borderColor: on ? C.gold : 'transparent' }}>
+              <Pressable onPress={() => tap(item.n)} onLongPress={() => setOpened((o) => ({ ...o, [item.n]: !o[item.n] }))} style={{ padding: 16, marginBottom: 8, borderRadius: 20, backgroundColor: on || (rep?.from <= item.n && item.n <= rep?.to) ? C.line : C.card, borderWidth: 1, borderColor: on ? C.gold : 'transparent' }}>
                 <Text style={[T, { fontFamily: FQ, fontSize: 25, lineHeight: 52, writingDirection: 'rtl', color: on ? C.gold : C.text }]}>{item.text} ﴿{item.n.toLocaleString('ar-EG')}﴾</Text>
+                {(showAll || opened[item.n]) && <View style={{ marginTop: 8, padding: 12, borderRadius: 16, backgroundColor: C.bg, borderRightWidth: 3, borderRightColor: C.gold }}>
+                  {tafsir ? <Text style={[T, { fontSize: 14, lineHeight: 26, writingDirection: 'rtl' }]}>{tafsir[item.n - 1]}</Text> : <ActivityIndicator color={C.gold} />}
+                </View>}
               </Pressable>); }} />
         )}
       <View style={{ alignItems: 'center', paddingTop: 8 }}><Btn label="تشغيل أو إيقاف" size={64} color={C.gold} icon={playing ? 'pause-circle' : 'play-circle'} onPress={onToggle} /></View>
@@ -404,18 +465,27 @@ function Month({ place, method, onClose }) {
   return (
     <Sheet visible title="مواقيت الأيام القادمة" onClose={onClose}>
       {failed ? <Option icon="refresh" title="تعذر جلب المواقيت. تحقق من الإنترنت." onPress={load} /> : !days ? <ActivityIndicator color={C.gold} /> : (
-        <FlatList data={days} keyExtractor={(d) => d.iso} initialNumToRender={6} ListHeaderComponent={<View style={[ROW, { gap: 8, marginBottom: 10, justifyContent: 'center' }]}><Ionicons name="cloud-offline-outline" size={18} color={C.gold} /><Text style={S}>محفوظة فالهاتف وتخدم بلا إنترنت</Text></View>} renderItem={({ item: d }) => {
-          const at = new Date(d.iso + 'T12:00:00');
-          return (
-            <View style={{ padding: 14, marginBottom: 10, borderRadius: 22, backgroundColor: C.card }}>
-              <Text style={[T, { fontFamily: FB }]}>{DAYS[at.getDay()]} {at.getDate()}/{at.getMonth() + 1}</Text>
-              <Text style={[S, { color: C.gold }]}>{L === 'ar' ? d.ar : d.en}</Text>
-              <View style={{ flexDirection: 'row-reverse', justifyContent: 'space-between', marginTop: 8 }}>
-                {PRAYERS.map((p) => <View key={p[0]} style={{ alignItems: 'center' }}><Text style={S}>{p[1]}</Text><Text style={[T, { fontFamily: FB, fontSize: 14 }]}>{d.t[p[0]].slice(0, 5)}</Text></View>)}
+        <FlatList data={days} keyExtractor={(d) => d.iso} initialNumToRender={5} showsVerticalScrollIndicator={false}
+          ListHeaderComponent={<View style={{ padding: 16, marginBottom: 12, borderRadius: 28, backgroundColor: C.hero, alignItems: 'center' }}><Ionicons name="location" size={22} color="#fff" /><Text style={[T, { textAlign: 'center', color: '#fff', fontFamily: FB, fontSize: 20 }]}>{place.name}</Text><Text style={[S, { textAlign: 'center', color: '#ffffffcc' }]}>محفوظة فالهاتف وتخدم بلا إنترنت</Text></View>}
+          renderItem={({ item: d }) => {
+            const at = new Date(d.iso + 'T12:00:00');
+            const isToday = d.iso === iso();
+            return (
+              <View style={{ marginBottom: 12, borderRadius: 26, backgroundColor: C.card, borderWidth: isToday ? 2 : 1, borderColor: isToday ? C.gold : C.line, overflow: 'hidden' }}>
+                <View style={[ROW, { padding: 12, backgroundColor: isToday ? C.line : 'transparent' }]}>
+                  <View style={{ width: 52, height: 52, borderRadius: 18, backgroundColor: isToday ? C.gold : C.line, alignItems: 'center', justifyContent: 'center' }}>
+                    <Text style={[T, { textAlign: 'center', fontFamily: FB, fontSize: 18, color: isToday ? C.on : C.gold }]}>{at.getDate()}</Text>
+                    <Text style={[S, { textAlign: 'center', fontSize: 10, color: isToday ? C.on : C.sub }]}>/{at.getMonth() + 1}</Text>
+                  </View>
+                  <View style={{ flex: 1 }}><Text style={[T, { fontFamily: FB, fontSize: 17 }]}>{DAYS[at.getDay()]}</Text><Text style={[S, { color: C.gold }]}>{L === 'ar' ? d.ar : d.en}</Text></View>
+                  {isToday && <View style={{ paddingHorizontal: 12, paddingVertical: 4, borderRadius: 12, backgroundColor: C.gold }}><Text style={[S, { color: C.on }]}>اليوم</Text></View>}
+                </View>
+                <View style={{ flexDirection: 'row-reverse', gap: 5, padding: 8 }}>
+                  {PRAYERS.map((p) => <View key={p[0]} style={{ flex: 1, alignItems: 'center', paddingVertical: 8, borderRadius: 16, backgroundColor: C.bg }}><Ionicons name={p[2]} size={16} color={C.gold} /><Text style={[S, { textAlign: 'center', fontSize: 11 }]}>{p[1]}</Text><Text style={[T, { textAlign: 'center', fontFamily: FB, fontSize: 13 }]}>{d.t[p[0]].slice(0, 5)}</Text></View>)}
+                </View>
               </View>
-            </View>
-          );
-        }} />
+            );
+          }} />
       )}
     </Sheet>
   );
@@ -473,15 +543,15 @@ async function getMonth(place, method) {
   }
 }
 
-async function showLive(place, method) {
-  if (N && !(await N.requestPermissionsAsync()).granted) return;
+async function showLive(place, method, live) {
+  if (live && N) await N.requestPermissionsAsync();
   const days = await getMonth(place, method);
   const list = days.flatMap((d) => PRAYERS.map((p) => {
     const hm = d.t[p[0]].slice(0, 5), [h, m] = hm.split(':');
     const clock = String(+h % 12 || 12).padStart(2, '0') + ':' + m + ' ' + (L === 'ar' ? (+h < 12 ? 'ص' : 'م') : (+h < 12 ? 'AM' : 'PM'));
-    return { at: new Date(d.iso + 'T' + hm + ':00').getTime(), title: (L === 'ar' ? d.ar : d.en) + '  |  ' + place.name, label: tr(p[1]) + ', ' + clock };
+    return { at: new Date(d.iso + 'T' + hm + ':00').getTime(), title: (L === 'ar' ? d.ar : d.en) + '  |  ' + place.name, label: tr(p[1]) + ', ' + clock, name: tr(p[1]), clock };
   })).filter((x) => x.at > Date.now());
-  Live.show(JSON.stringify(list));
+  Live.show(JSON.stringify(list), live);
 }
 
 let queue = Promise.resolve();
@@ -492,28 +562,38 @@ async function adhanChannel(key) {
   });
   return 'adhan-' + key;
 }
-function notify(enabled, place, method, voice, fajr) {
+function notify(place, method, o) {
   queue = queue.catch(() => {}).then(async () => {
     await N.cancelAllScheduledNotificationsAsync();
-    // ما نمسحوش إشعار الأذان اللي كيتسمع دابا، غير إشعار الصلاة القادمة
+    // ما نمسحوش إشعار الأذان اللي كيتسمع دابا
     await N.dismissNotificationAsync('next');
-    if (!enabled) return;
+    if (!o.adhan && !o.remind) return;
     await N.setNotificationChannelAsync?.('prayer', { name: 'الصلاة القادمة', importance: N.AndroidImportance.LOW });
+    await N.setNotificationChannelAsync?.('remind', { name: 'التذكيرات', importance: N.AndroidImportance.DEFAULT });
     if (!(await N.requestPermissionsAsync()).granted) return say('الإشعارات غير مسموحة', 'فعّلها من إعدادات الهاتف.');
-    const normal = await adhanChannel(voice);
-    const dawn = fajr ? await adhanChannel('fajr') : normal;
-    const days = (await getMonth(place, method)).slice(0, 15);
-    const soon = days.flatMap((d) => PRAYERS.map((p) => ({ p, d, date: new Date(d.iso + 'T' + d.t[p[0]].slice(0, 5) + ':00') }))).filter((x) => x.date > new Date()).slice(0, Platform.OS === 'ios' ? 60 : 70);
+    const normal = o.adhan ? await adhanChannel(o.voice) : null;
+    const dawn = o.adhan && o.fajr ? await adhanChannel('fajr') : normal;
+    const days = (await getMonth(place, method)).slice(0, 14);
+    const at = (d, key) => new Date(d.iso + 'T' + d.t[key].slice(0, 5) + ':00');
+    const jobs = [];
+    const add = (date, content, channelId) => { if (date > new Date()) jobs.push({ date, content, channelId }); };
+    for (const d of days) {
+      if (o.adhan) for (const p of PRAYERS) {
+        if (o.muted[p[0]]) continue;
+        const isFajr = p[0] === 'Fajr' && o.fajr;
+        add(at(d, p[0]), { title: 'حان وقت صلاة ' + p[1], body: d.ar + '  |  ' + place.name, sound: `adhan_${isFajr ? 'fajr' : o.voice}.mp3` }, isFajr ? dawn : normal);
+        if (o.pre) add(new Date(at(d, p[0]) - o.pre * 60000), { title: 'بقي ' + o.pre + ' دقائق على صلاة ' + p[1], body: place.name, sound: 'default' }, 'remind');
+      }
+      if (o.remind) {
+        add(new Date(+at(d, 'Fajr') + 30 * 60000), { title: 'أذكار الصباح', body: 'ابدأ يومك بذكر الله', sound: 'default' }, 'remind');
+        add(new Date(+at(d, 'Asr') + 20 * 60000), { title: 'أذكار المساء', body: 'لا تنس أذكار المساء', sound: 'default' }, 'remind');
+        if (new Date(d.iso + 'T12:00:00').getDay() === 5) add(new Date(d.iso + 'T10:00:00'), { title: 'يوم الجمعة', body: 'لا تنس قراءة سورة الكهف', sound: 'default' }, 'remind');
+      }
+    }
+    jobs.sort((a, b) => a.date - b.date);
+    const soon = jobs.slice(0, Platform.OS === 'ios' ? 62 : 200);
     if (!soon.length) return;
-    if (!Live) {
-      const first = soon[0];
-      const all = PRAYERS.map((p) => tr(p[1]) + ' ' + first.d.t[p[0]].slice(0, 5)).join('  ·  ');
-      await N.scheduleNotificationAsync({ identifier: 'next', content: { title: tr(first.p[1]) + ' ' + first.d.t[first.p[0]].slice(0, 5) + '  |  ' + place.name, body: all, sticky: true, autoDismiss: false }, trigger: Platform.OS === 'android' ? { channelId: 'prayer' } : null });
-    }
-    for (const x of soon) {
-      const isFajr = x.p[0] === 'Fajr' && fajr;
-      await N.scheduleNotificationAsync({ content: { title: 'حان وقت صلاة ' + x.p[1], body: x.d.ar + '  |  ' + place.name, sound: `adhan_${isFajr ? 'fajr' : voice}.mp3` }, trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: x.date, channelId: isFajr ? dawn : normal } });
-    }
+    for (const x of soon) await N.scheduleNotificationAsync({ content: x.content, trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: x.date, channelId: x.channelId } });
     const end = new Date(soon[soon.length - 1].date.getTime() + 3600000);
     await N.scheduleNotificationAsync({ content: { title: 'تلاوة', body: 'افتح التطبيق باش يتجدد تنبيه الأذان.' }, trigger: { type: N.SchedulableTriggerInputTypes.DATE, date: end, channelId: 'prayer' } });
   });
@@ -577,31 +657,47 @@ function Wird({ khatma, save, onClose }) {
   return (
     <Sheet visible title="ورد اليوم والختمة" onClose={page ? () => setPage(null) : onClose}>
       {page ? (
-        <ScrollView key={page}>
-          <Text style={[S, { textAlign: 'center' }]}>صفحة {page} من 604</Text>
+        <ScrollView key={page} showsVerticalScrollIndicator={false}>
+          <View style={[ROW, { justifyContent: 'space-between', marginBottom: 8 }]}>
+            <Text style={[S, { color: C.gold }]}>الجزء {juz(page)}</Text>
+            <Text style={S}>صفحة {page} من 604</Text>
+          </View>
+          <View style={{ height: 6, borderRadius: 3, backgroundColor: C.line, flexDirection: 'row-reverse', marginBottom: 12 }}><View style={{ height: 6, borderRadius: 3, backgroundColor: C.gold, width: Math.max(0, Math.min(100, ((page - k.page + 1) / (end - k.page + 1)) * 100)) + '%' }} /></View>
           {failed ? <Option icon="refresh" title="تعذر جلب الآيات" onPress={() => load(page)} /> : !ayahs ? <ActivityIndicator color={C.gold} /> :
-            <Text style={[T, { textAlign: 'center', writingDirection: 'rtl', fontFamily: FQ, fontSize: 24, lineHeight: 50 }]}>{ayahs.map((a) => (a.n === 1 ? '\n〔 سورة ' + SURAHS[a.s - 1] + ' 〕\n' : '') + a.text + ' ﴿' + a.n.toLocaleString('ar-EG') + '﴾ ').join('')}</Text>}
+            <View style={{ padding: 16, borderRadius: 28, backgroundColor: C.card, borderWidth: 2, borderColor: C.gold }}>
+              <Text style={[T, { textAlign: 'center', writingDirection: 'rtl', fontFamily: FQ, fontSize: 24, lineHeight: 50 }]}>{ayahs.map((a) => (a.n === 1 ? '\n〔 سورة ' + SURAHS[a.s - 1] + ' 〕\n' : '') + a.text + ' ﴿' + a.n.toLocaleString('ar-EG') + '﴾ ').join('')}</Text>
+            </View>}
           {ayahs && <View style={{ flexDirection: 'row-reverse', gap: 10, marginVertical: 16 }}>
+            {page > k.page && <Chip icon="arrow-forward" text="السابقة" onPress={() => load(page - 1)} />}
             {page < end ? <Chip grow on icon="arrow-back" text="الصفحة التالية" onPress={() => load(page + 1)} /> : <Chip grow on icon="checkmark-done" text="أتممت ورد اليوم" onPress={finish} />}
           </View>}
         </ScrollView>
       ) : (
-        <ScrollView>
-          <View style={{ padding: 22, borderRadius: 30, backgroundColor: C.hero }}>
-            <Text style={[T, { color: '#fff', textAlign: 'center', fontFamily: FB, fontSize: 46 }]}>{Math.floor(((k.page - 1) / 604) * 100)}%</Text>
-            <View style={{ height: 8, borderRadius: 4, backgroundColor: '#ffffff33', flexDirection: 'row-reverse' }}><View style={{ height: 8, borderRadius: 4, backgroundColor: '#fff', width: ((k.page - 1) / 604) * 100 + '%' }} /></View>
-            <Text style={[T, { color: '#fff', textAlign: 'center', marginTop: 12 }]}>ورد اليوم: من صفحة {k.page} إلى {end}</Text>
-            <Text style={[S, { color: '#ffffffcc', textAlign: 'center' }]}>الختمات المكتملة: {k.done || 0}</Text>
+        <ScrollView showsVerticalScrollIndicator={false}>
+          <View style={{ alignItems: 'center', paddingVertical: 8 }}>
+            <Ring size={230} total={60} dot={8} filled={Math.round(((k.page - 1) / 604) * 60)}>
+              <Text style={[T, { textAlign: 'center', fontFamily: FB, fontSize: 50, color: C.gold }]}>{Math.floor(((k.page - 1) / 604) * 100)}%</Text>
+              <Text style={[S, { textAlign: 'center' }]}>من الختمة</Text>
+            </Ring>
           </View>
-          <View style={{ flexDirection: 'row-reverse', gap: 10, marginVertical: 14 }}><Chip grow on icon="book" text="اقرأ الورد" onPress={() => load(k.page)} /><Chip grow icon="checkmark" text="قرأته من المصحف" onPress={finish} /></View>
+          <View style={{ flexDirection: 'row-reverse', gap: 8, marginTop: 8 }}>
+            {[['bookmark', juz(k.page), 'الجزء'], ['hourglass', Math.ceil((605 - k.page) / per), 'أيام باقية'], ['trophy', k.done || 0, 'ختمات']].map(([icon, v, n]) => <Tile key={n} icon={icon} title={String(v)} sub={n} />)}
+          </View>
+          <View style={{ marginTop: 14, padding: 18, borderRadius: 30, backgroundColor: C.hero }}>
+            <Text style={[T, { color: '#fff', textAlign: 'center', fontFamily: FQ, fontSize: 28 }]}>ورد اليوم</Text>
+            <Text style={[T, { color: '#ffffffdd', textAlign: 'center' }]}>من صفحة {k.page} إلى {end}</Text>
+            <View style={{ flexDirection: 'row-reverse', gap: 10, marginTop: 14 }}><Chip grow on icon="book" text="اقرأ الورد" onPress={() => load(k.page)} /><Chip grow icon="checkmark" text="قرأته من المصحف" onPress={finish} /></View>
+          </View>
           <Section icon="calendar" text="مدة الختمة" />
           <View style={{ flexDirection: 'row-reverse', gap: 8 }}>{[10, 15, 30, 60].map((d) => <Tile key={d} icon="time-outline" title={d + ' يوم'} on={k.days === d} onPress={() => save({ ...k, days: d })} />)}</View>
-          <View style={{ marginTop: 14 }}><Pill text="بدء ختمة جديدة" onPress={() => Alert.alert('بدء ختمة جديدة؟', '', [{ text: 'إلغاء', style: 'cancel' }, { text: 'نعم', onPress: () => save({ ...k, page: 1 }) }])} /></View>
+          <View style={{ marginTop: 14, alignItems: 'center' }}><Pill text="بدء ختمة جديدة" onPress={() => Alert.alert('بدء ختمة جديدة؟', '', [{ text: 'إلغاء', style: 'cancel' }, { text: 'نعم', onPress: () => save({ ...k, page: 1 }) }])} /></View>
         </ScrollView>
       )}
     </Sheet>
   );
 }
+
+const juz = (p) => Math.max(1, Math.min(30, Math.floor((p - 2) / 20) + 1));
 
 const FIRST = [
   ['سورة الإخلاص والفلق والناس', 3],
@@ -621,17 +717,31 @@ function Azkar({ onClose }) {
   useEffect(() => { AsyncStorage.getItem('azkar').then((v) => { const a = JSON.parse(v || '{}'); setDone(a.day === iso() ? a.done : {}); }).catch(() => setDone({})); }, []);
   useEffect(() => { if (done) AsyncStorage.setItem('azkar', JSON.stringify({ day: iso(), done })).catch(() => {}); }, [done]);
   if (!done) return null;
+  const items = AZKAR[time];
+  const ready = items.filter(([text, count]) => (done[time + text] || 0) >= count).length;
   return (
     <Sheet visible title="الأذكار" onClose={onClose}>
-      <View style={{ flexDirection: 'row-reverse', gap: 10, marginBottom: 12 }}>
-        <Chip grow icon="sunny" text="أذكار الصباح" on={time === 'am'} onPress={() => setTime('am')} />
-        <Chip grow icon="moon" text="أذكار المساء" on={time === 'pm'} onPress={() => setTime('pm')} />
+      <Segment value={time} onChange={setTime} items={[['am', 'أذكار الصباح', 'sunny'], ['pm', 'أذكار المساء', 'moon']]} />
+      <View style={{ padding: 14, borderRadius: 24, backgroundColor: C.hero, marginBottom: 12 }}>
+        <View style={[ROW, { justifyContent: 'space-between' }]}>
+          <Text style={[T, { color: '#fff', fontFamily: FB }]}>{ready} / {items.length}</Text>
+          <Btn label="إعادة" icon="refresh" color="#fff" onPress={() => setDone((d) => Object.fromEntries(Object.entries(d).filter(([key]) => !key.startsWith(time))))} />
+        </View>
+        <View style={{ height: 8, borderRadius: 4, backgroundColor: '#ffffff33', flexDirection: 'row-reverse', marginTop: 8 }}><View style={{ height: 8, borderRadius: 4, backgroundColor: '#fff', width: (ready / items.length) * 100 + '%' }} /></View>
       </View>
-      <ScrollView>
-        {AZKAR[time].map(([text, count]) => { const left = count - (done[time + text] || 0); return (
-          <Pressable key={time + text} onPress={() => left && setDone((d) => ({ ...d, [time + text]: (d[time + text] || 0) + 1 }))} style={({ pressed }) => ({ padding: 18, marginBottom: 10, borderRadius: 26, backgroundColor: C.card, borderWidth: 1.5, borderColor: left ? C.line : C.gold, opacity: pressed ? 0.6 : left ? 1 : 0.5 })}>
-            <Text style={[T, { textAlign: 'center', fontFamily: FQ, fontSize: 21, lineHeight: 40 }]}>{text}</Text>
-            <Text style={[T, { textAlign: 'center', fontFamily: FB, color: C.gold, marginTop: 8 }]}>{left ? left + ' / ' + count : '✓'}</Text>
+      <ScrollView showsVerticalScrollIndicator={false}>
+        {items.map(([text, count], i) => { const left = count - (done[time + text] || 0); return (
+          <Pressable key={time + text} onPress={() => { if (!left) return; setDone((d) => ({ ...d, [time + text]: (d[time + text] || 0) + 1 })); if (left === 1) Vibration.vibrate(80); }} style={({ pressed }) => ({ marginBottom: 12, borderRadius: 28, backgroundColor: C.card, borderWidth: 1.5, borderColor: left ? C.line : C.gold, overflow: 'hidden', opacity: pressed ? 0.7 : left ? 1 : 0.55, transform: [{ scale: pressed ? 0.98 : 1 }] })}>
+            <View style={{ padding: 18 }}>
+              <View style={[ROW, { justifyContent: 'space-between', marginBottom: 6 }]}>
+                <Star size={34} color={C.gold}><Text style={[S, { textAlign: 'center', color: C.gold }]}>{i + 1}</Text></Star>
+                <Text style={S}>{count}×</Text>
+              </View>
+              <Text style={[T, { textAlign: 'center', fontFamily: FQ, fontSize: 21, lineHeight: 42 }]}>{text}</Text>
+            </View>
+            <View style={{ paddingVertical: 10, alignItems: 'center', backgroundColor: left ? C.line : C.gold }}>
+              {left ? <Text style={[T, { textAlign: 'center', fontFamily: FB, fontSize: 18, color: C.gold }]}>{left}</Text> : <Ionicons name="checkmark-circle" size={22} color={C.on} />}
+            </View>
           </Pressable>); })}
       </ScrollView>
     </Sheet>
@@ -642,16 +752,24 @@ function Sebha({ total, addTotal, onClose }) {
   const words = ['سبحان الله', 'الحمد لله', 'الله أكبر', 'لا إله إلا الله', 'أستغفر الله'];
   const [word, setWord] = useState(words[0]);
   const [n, setN] = useState(0);
+  const count = () => { setN(n + 1); addTotal(); Vibration.vibrate((n + 1) % 33 === 0 ? 300 : 15); };
   return (
     <Sheet visible title="السبحة" onClose={onClose}>
       <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8, justifyContent: 'center' }}>{words.map((w) => <Pill key={w} text={w} on={w === word} onPress={() => { setWord(w); setN(0); }} />)}</View>
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-        <Pressable onPress={() => { setN(n + 1); addTotal(); if ((n + 1) % 33 === 0) Vibration.vibrate(150); }} style={({ pressed }) => ({ width: 250, height: 250, borderRadius: 125, borderWidth: 12, borderColor: C.gold, backgroundColor: C.card, alignItems: 'center', justifyContent: 'center', transform: [{ scale: pressed ? 0.96 : 1 }] })}>
-          <Text style={[T, { textAlign: 'center', fontFamily: FB, fontSize: 64 }]}>{n}</Text>
-          <Text style={[T, { textAlign: 'center', fontFamily: FQ, fontSize: 24, color: C.gold }]}>{word}</Text>
-        </Pressable>
-        <Text style={[S, { textAlign: 'center', marginVertical: 14 }]}>المجموع: {total || 0}</Text>
-        <Chip icon="refresh" text="تصفير العداد" onPress={() => setN(0)} />
+      <Pressable onPress={count} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
+        {({ pressed }) => (
+          <Ring size={310} total={33} dot={17} filled={n && n % 33 === 0 ? 33 : n % 33}>
+            <View style={{ width: 236, height: 236, borderRadius: 118, backgroundColor: C.hero, alignItems: 'center', justifyContent: 'center', elevation: 8, transform: [{ scale: pressed ? 0.95 : 1 }] }}>
+              <Text style={[T, { color: '#fff', textAlign: 'center', fontFamily: FB, fontSize: 68 }]}>{n}</Text>
+              <Text style={[T, { color: '#fff', textAlign: 'center', fontFamily: FQ, fontSize: 24 }]}>{word}</Text>
+            </View>
+          </Ring>
+        )}
+      </Pressable>
+      <View style={{ flexDirection: 'row-reverse', gap: 8, marginBottom: 12 }}>
+        <Tile icon="repeat" title={String(Math.floor(n / 33))} sub="الدورات" />
+        <Tile icon="infinite" title={String(total || 0)} sub="المجموع" />
+        <Tile icon="refresh" title="تصفير العداد" onPress={() => setN(0)} />
       </View>
     </Sheet>
   );
@@ -732,7 +850,7 @@ function Adhan({ data, setData, quran }) {
   useEffect(() => {
     if (!t || !adhanOn) return;
     const p = PRAYERS.find((x) => mins(t[x[0]]) === minute);
-    if (!p || played.current === day + p[0]) return;
+    if (!p || data.muted?.[p[0]] || played.current === day + p[0]) return;
     played.current = day + p[0];
     // التطبيق فالخلفية: الإشعار هو اللي كيأذن، باش ما يتسمعش مرتين
     if (data.notif && N && AppState.currentState !== 'active') return;
@@ -754,12 +872,10 @@ function Adhan({ data, setData, quran }) {
   const left = next ? (mins(t[next[0]]) - minute + 1440) % 1440 : 0;
   const ni = next ? PRAYERS.indexOf(next) : -1;
   useEffect(() => {
-    if (N && t) notify(data.notif, place, method, soundKey(voice), data.fajr !== false).catch(() => say('تعذر تفعيل الإشعار', 'قد تحتاج إلى نسخة APK بدل Expo Go.'));
-  }, [data.notif, t, ni, place.name, data.lang, voice, data.fajr]);
+    if (N && t) notify(place, method, { adhan: !!data.notif, remind: !!data.remind, voice: soundKey(voice), fajr: data.fajr !== false, pre: data.pre || 0, muted: data.muted || {} }).catch(() => say('تعذر تفعيل الإشعار', 'قد تحتاج إلى نسخة APK بدل Expo Go.'));
+  }, [data.notif, data.remind, data.pre, JSON.stringify(data.muted), t, place.name, data.lang, voice, data.fajr]);
   useEffect(() => {
-    if (!Live) return;
-    if (data.live === false) Live.hide();
-    else if (t) showLive(place, method).catch(() => {});
+    if (Live && t) showLive(place, method, data.live !== false).catch(() => {});
   }, [data.live, t, place.name, data.lang]);
   const label = (x) => <Text style={[T, { fontFamily: FB, marginTop: 20, marginBottom: 10 }]}>{x}</Text>;
   const wrap = { flexDirection: 'row-reverse', flexWrap: 'wrap', gap: 8 };
@@ -778,6 +894,7 @@ function Adhan({ data, setData, quran }) {
         {PRAYERS.map((p) => { const on = p === next, c = on ? C.on : C.text; return (
           <View key={p[0]} style={[ROW, { padding: 13, borderRadius: 18, backgroundColor: on ? C.gold : 'transparent' }]}>
             <Ionicons name={p[2]} size={22} color={on ? C.on : C.gold} /><Text style={[T, { flex: 1, color: c }]}>{p[1]}</Text><Text style={[T, { fontFamily: FB, fontSize: 17, color: c }]}>{t[p[0]].slice(0, 5)}</Text>
+            <Btn label="إسكات أو تفعيل" size={20} color={on ? C.on : C.gold} icon={data.muted?.[p[0]] ? 'notifications-off-outline' : 'notifications'} onPress={() => setData((d) => ({ ...d, muted: { ...d.muted, [p[0]]: !d.muted?.[p[0]] } }))} />
           </View>); })}
       </View>}
       <View style={{ flexDirection: 'row-reverse', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 10, marginTop: 14 }}>
@@ -923,7 +1040,15 @@ function Settings({ data, set, onClose }) {
           {Live && toggle('timer', '#1a6cf0', 'إشعار العدّ التنازلي', 'الوقت المتبقي للصلاة القادمة', data.live !== false, (v) => set({ live: v }))}
           {N && toggle('alarm', '#c0743a', 'تنبيه الأذان والتطبيق مسدود', 'مجدول لمدة 14 يوم', !!data.notif, (v) => set({ notif: v }))}
           {toggle('partly-sunny', '#5a55b5', 'أذان خاص بالفجر', 'الصلاة خير من النوم', data.fajr !== false, (v) => set({ fajr: v }))}
+          {N && toggle('book', '#2e5c9c', 'تذكيرات الأذكار وسورة الكهف', 'الصباح والمساء ويوم الجمعة', !!data.remind, (v) => set({ remind: v }))}
+          {N && <View style={{ marginTop: 8 }}><Text style={[S, { marginBottom: 6 }]}>تنبيه قبل الصلاة (يحتاج تفعيل تنبيه الأذان)</Text><Segment value={data.pre || 0} onChange={(pre) => set({ pre })} items={[[0, 'بدون'], [5, '5'], [10, '10'], [15, '15']]} /></View>}
           {N && <View style={{ marginTop: 8 }}><Chip icon="play" text="جرب إشعار الأذان" onPress={() => testAdhan(data.voice || 'makkah').catch(() => say('تعذر تفعيل الإشعار', 'قد تحتاج إلى نسخة APK بدل Expo Go.'))} /></View>}
+        </View>
+
+        {head('apps', 'الويدجت والتخزين')}
+        <View style={card}>
+          {toggle('save', '#8c3b52', 'حفظ السور المسموعة', 'باش تسمعها من بعد بلا إنترنت', data.keep !== false, (v) => set({ keep: v }))}
+          {Live && <View style={{ marginTop: 8 }}><Chip icon="add-circle" text="أضف الويدجت للشاشة الرئيسية" onPress={() => { if (!Live.pin()) say('الويدجت', 'اضغط مطولاً على الشاشة الرئيسية واختر ويدجت تلاوة.'); }} /></View>}
         </View>
 
         {head('calculator', 'طريقة الحساب')}
@@ -947,14 +1072,21 @@ function NextPrayer({ data, onPress }) {
   );
 }
 
-const SurahRow = React.memo(function SurahRow({ k, on, liked, saved, busy, api }) {
+const SurahRow = React.memo(function SurahRow({ k, on, liked, saved, pct, removable, offline, api }) {
   const i = info(k);
   return (
-    <Pressable onPress={() => api.current.play(k)} style={({ pressed }) => [ROW, { padding: 12, marginBottom: 8, borderRadius: 20, backgroundColor: on ? C.line : C.card, borderWidth: 1, borderColor: on ? C.gold : 'transparent', opacity: pressed ? 0.6 : 1 }]}>
+    <Pressable onPress={() => api.current.play(k)} style={({ pressed }) => [ROW, { padding: 12, marginBottom: 8, borderRadius: 20, backgroundColor: on ? C.line : C.card, borderWidth: 1, borderColor: on ? C.gold : 'transparent', opacity: pressed ? 0.6 : 1, overflow: 'hidden' }]}>
       <View style={{ width: 46, height: 46, borderRadius: 16, backgroundColor: on ? C.gold : C.line, alignItems: 'center', justifyContent: 'center' }}><Text style={[T, { textAlign: 'center', fontFamily: FB, color: on ? C.on : C.gold }]}>{i.n}</Text></View>
-      <View style={{ flex: 1 }}><Text style={[T, { fontFamily: FQ, fontSize: 21, color: on ? C.gold : C.text }]}>{i.name}</Text><Text style={S}>{AYAT[i.n - 1]} آية، {i.r.name}</Text></View>
+      <View style={{ flex: 1 }}><Text style={[T, { fontFamily: FQ, fontSize: 21, color: on ? C.gold : C.text }]}>{i.name}</Text><Text style={S}>{AYAT[i.n - 1]} آية، {i.r.name}</Text>{removable && <Text style={[S, { fontSize: 11, color: C.gold }]}>{offline ? 'بدون إنترنت' : 'تحتاج إنترنت'}</Text>}</View>
       <Btn label="المفضلة" size={22} icon={liked ? 'heart' : 'heart-outline'} color={liked ? C.gold : C.sub} onPress={() => api.current.fav(k)} />
-      {busy ? <ActivityIndicator color={C.gold} /> : <Btn label="تحميل" size={22} icon={saved ? 'checkmark-circle' : 'cloud-download-outline'} color={saved ? C.gold : C.sub} onPress={() => api.current.download(k)} />}
+      {pct !== undefined ? (
+        <Pressable accessibilityLabel="إلغاء التحميل" hitSlop={8} onPress={() => api.current.download(k)} style={{ minWidth: 44, alignItems: 'center' }}>
+          <Ionicons name="close-circle" size={22} color="#e5484d" />
+          <Text style={[S, { textAlign: 'center', fontSize: 11, color: C.gold }]}>{pct}%</Text>
+        </Pressable>
+      ) : <Btn label="تحميل" size={22} icon={saved ? 'checkmark-circle' : 'cloud-download-outline'} color={saved ? C.gold : C.sub} onPress={() => api.current.download(k)} />}
+      {removable && <Btn label="إزالة من القائمة" size={22} icon="trash-outline" color={C.sub} onPress={() => api.current.removeHeard(k)} />}
+      {pct !== undefined && <View style={{ position: 'absolute', bottom: 0, right: 0, height: 3, backgroundColor: C.gold, width: pct + '%' }} />}
     </Pressable>
   );
 });
@@ -994,6 +1126,16 @@ function Btn({ icon, size = 24, color = C.text, onPress, label }) {
   return <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ opacity: pressed ? 0.5 : 1 })}><Ionicons name={icon} size={size} color={color} /></Pressable>;
 }
 
+// خرزات على شكل دائرة: للسبحة والورد
+function Ring({ size, total, filled, dot, children }) {
+  return (
+    <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}>
+      {Array.from({ length: total }, (_, i) => { const a = (i / total) * 2 * Math.PI, r = size / 2 - dot / 2; return <View key={i} style={{ position: 'absolute', width: dot, height: dot, borderRadius: dot / 2, left: size / 2 - r * Math.sin(a) - dot / 2, top: size / 2 - r * Math.cos(a) - dot / 2, backgroundColor: i < filled ? C.gold : C.line }} />; })}
+      {children}
+    </View>
+  );
+}
+
 function Star({ size, color, children }) {
   const q = { position: 'absolute', width: size * 0.72, height: size * 0.72, borderWidth: 1.5, borderColor: color, borderRadius: size * 0.08 };
   return <View style={{ width: size, height: size, alignItems: 'center', justifyContent: 'center' }}><View style={q} /><View style={[q, { transform: [{ rotate: '45deg' }] }]} />{children}</View>;
@@ -1031,8 +1173,11 @@ function Main() {
   const [libRec, setLibRec] = useState('');
   const [later, setLater] = useState(false);
   useEffect(() => { const id = setTimeout(() => setLater(true), 700); return () => clearTimeout(id); }, []);
-  const [data, setData] = useState({ favs: [], downs: [], last: null, repeat: false, pos: 0 });
-  const [busy, setBusy] = useState([]);
+  const [data, setData] = useState({ favs: [], downs: [], heard: [], last: null, repeat: false, pos: 0 });
+  const [prog, setProg] = useState({});
+  const [bulk, setBulk] = useState(null);
+  const dl = useRef({});
+  const stopBulk = useRef(false);
   const [ready, setReady] = useState(false);
   const [sleep, setSleep] = useState({ m: 0, at: 0 });
   const resumeAt = useRef(0);
@@ -1073,13 +1218,18 @@ function Main() {
   const play = (k, from = 0) => {
     const i = info(k);
     let uri = urlOf(k);
-    if (FS && data.downs.includes(k) && localFile(k).exists) uri = localFile(k).uri;
+    if (FS && localFile(k).exists) uri = localFile(k).uri;
+    else if (FS && data.keep !== false) fetchFile(k).catch(() => {});
     resumeAt.current = from;
     player.replace({ uri });
     player.play();
     if (Platform.OS !== 'web') try { player.setActiveForLockScreen(true, { title: 'سورة ' + i.name, artist: i.r.name }, { showSeekForward: true, showSeekBackward: true }); } catch (e) {}
     setTrack(k);
-    setData((d) => ({ ...d, last: k, pos: from }));
+    setData((d) => {
+      const heard = [k, ...(d.heard || []).filter((v) => v !== k)];
+      heard.slice(100).forEach((old) => { if (!d.downs.includes(old)) removeFile(old); });
+      return { ...d, last: k, pos: from, heard: heard.slice(0, 100) };
+    });
   };
   const playlist = useRef([]);
   const playAll = (list) => { playlist.current = list; play(list[0]); };
@@ -1091,27 +1241,94 @@ function Main() {
   const toggle = () => (status.playing ? player.pause() : player.play());
   const fav = (k) => setData((d) => ({ ...d, favs: d.favs.includes(k) ? d.favs.filter((v) => v !== k) : [...d.favs, k] }));
 
+  const removeFile = (k) => { if (!FS) return; try { const f = localFile(k); if (f.exists) f.delete(); } catch (e) {} };
+  // تحميل واحد لكل سورة، مع النسبة وإمكانية الإلغاء. الملف كيتحط فبلاصتو غير ملي يكمل
+  const fetchFile = (k) => {
+    if (dl.current[k]) return dl.current[k].promise;
+    if (localFile(k).exists) return Promise.resolve(true);
+    const ctl = new AbortController();
+    const part = new FS.File(FS.Paths.document, k.replace(':', '_') + '.part');
+    const show = (v) => setProg((p) => ({ ...p, [k]: v }));
+    let last = 0;
+    show(0);
+    const promise = (async () => {
+      try {
+        await FS.File.downloadFileAsync(urlOf(k), part, { idempotent: true, signal: ctl.signal, onProgress: ({ bytesWritten, totalBytes }) => {
+          const v = totalBytes > 0 ? Math.min(99, Math.floor((bytesWritten / totalBytes) * 100)) : 0;
+          if (v >= last + 3 && !ctl.signal.aborted) { last = v; show(v); }
+        } });
+        if (ctl.signal.aborted) throw new Error();
+        await part.move(localFile(k));
+        return true;
+      } catch (e) {
+        try { const f = new FS.File(FS.Paths.document, k.replace(':', '_') + '.part'); if (f.exists) f.delete(); } catch (x) {}
+        if (ctl.signal.aborted) return false;
+        throw e;
+      } finally {
+        delete dl.current[k];
+        setProg((p) => { const rest = { ...p }; delete rest[k]; return rest; });
+      }
+    })();
+    dl.current[k] = { ctl, promise };
+    return promise;
+  };
+  const cancel = (k) => dl.current[k]?.ctl.abort();
+  const keepDown = (k) => setData((d) => (d.downs.includes(k) ? d : { ...d, downs: [...d.downs, k] }));
+  const failed = () => say('لم يكتمل التحميل', 'تحقق من الإنترنت ومساحة الهاتف ثم أعد المحاولة.');
+
   const download = async (k) => {
     if (!FS) return say('التحميل غير متاح هنا', 'افتح التطبيق على هاتفك لتحميل السور.');
-    if (busy.includes(k)) return;
+    if (dl.current[k]) return cancel(k);
     if (data.downs.includes(k)) {
       return say('حذف التحميل؟', 'سورة ' + info(k).name, [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => {
-        const f = localFile(k); if (f.exists) f.delete();
+        if (!(data.heard || []).includes(k)) removeFile(k);
         setData((d) => ({ ...d, downs: d.downs.filter((v) => v !== k) }));
       } }]);
     }
-    setBusy((b) => [...b, k]);
-    try {
-      await FS.File.downloadFileAsync(urlOf(k), localFile(k), { idempotent: true });
-      setData((d) => ({ ...d, downs: [...d.downs, k] }));
-    } catch (e) {
-      const f = localFile(k); if (f.exists) f.delete();
-      say('لم يكتمل التحميل', 'تحقق من الإنترنت ومساحة الهاتف ثم أعد المحاولة.');
-    } finally { setBusy((b) => b.filter((v) => v !== k)); }
+    try { if (await fetchFile(k)) keepDown(k); } catch (e) { failed(); }
   };
+  const removeHeard = (k) => {
+    cancel(k);
+    if (!data.downs.includes(k)) removeFile(k);
+    setData((d) => ({ ...d, heard: d.heard.filter((v) => v !== k) }));
+  };
+  const clearHeard = () => say('مسح سجل الاستماع؟', 'السور المحمّلة كتبقى.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'حذف', style: 'destructive', onPress: () => {
+    (data.heard || []).forEach((k) => { cancel(k); if (!data.downs.includes(k)) removeFile(k); });
+    setData((d) => ({ ...d, heard: [] }));
+  } }]);
+  const startBulk = async (r) => {
+    stopBulk.current = false;
+    for (let n = 1; n <= 114 && !stopBulk.current; n++) {
+      const k = r + ':' + n;
+      setBulk({ r, k, done: n - 1 });
+      try {
+        // إلا كان التحميل ديال هاد السورة تلغى بوحدو، نوقفو
+        if (!(await fetchFile(k))) break;
+        keepDown(k);
+      } catch (e) { failed(); break; }
+    }
+    setBulk(null);
+  };
+  const downloadAll = () => {
+    if (!FS) return say('التحميل غير متاح هنا', 'افتح التطبيق على هاتفك لتحميل السور.');
+    if (bulk) return;
+    say('تحميل المصحف كامل؟', 'الحجم يقدر يفوت 1 جيغا. الأحسن تستعمل Wi-Fi وتخلي التطبيق محلول.', [{ text: 'إلغاء', style: 'cancel' }, { text: 'تحميل', onPress: () => startBulk(reciter) }]);
+  };
+  const cancelBulk = () => { stopBulk.current = true; if (bulk) cancel(bulk.k); };
+  const bulkBar = bulk && (
+    <View style={{ padding: 14, marginBottom: 12, borderRadius: 22, backgroundColor: C.card, borderWidth: 1, borderColor: C.gold }}>
+      <View style={ROW}>
+        <Ionicons name="cloud-download" size={22} color={C.gold} />
+        <View style={{ flex: 1 }}><Text style={[T, { fontSize: 13 }]}>{rec(bulk.r).name}</Text><Text style={S}>{bulk.done} / 114 · {prog[bulk.k] || 0}%</Text></View>
+        <Chip icon="close" text="إلغاء" onPress={cancelBulk} />
+      </View>
+      <View style={{ height: 6, borderRadius: 3, backgroundColor: C.line, flexDirection: 'row-reverse', marginTop: 10 }}><View style={{ height: 6, borderRadius: 3, backgroundColor: C.gold, width: (bulk.done / 114) * 100 + '%' }} /></View>
+    </View>
+  );
   const api = useRef({});
-  api.current = { play, fav, download };
-  const row = ({ item: k }) => <SurahRow k={k} on={k === track} liked={data.favs.includes(k)} saved={data.downs.includes(k)} busy={busy.includes(k)} theme={C} api={api} />;
+  api.current = { play, fav, download, removeHeard };
+  const row = ({ item: k }) => <SurahRow k={k} on={k === track} liked={data.favs.includes(k)} saved={data.downs.includes(k)} pct={prog[k]} theme={C} api={api} />;
+  const heardRow = ({ item: k }) => <SurahRow k={k} on={k === track} liked={data.favs.includes(k)} saved={data.downs.includes(k)} pct={prog[k]} removable offline={!!FS && localFile(k).exists} theme={C} api={api} />;
   const all = SURAHS.map((_, i) => reciter + ':' + (i + 1));
   const found = all.filter((k) => norm(info(k).name).includes(norm(query)) || String(info(k).n) === norm(query));
   const last = data.last && info(data.last);
@@ -1154,24 +1371,27 @@ function Main() {
         <Chip grow on icon="person-add" text="إضافة قارئ" onPress={() => setPicker(true)} />
         {!edit && homeIds.length > 6 && <Chip grow icon={more ? 'chevron-up' : 'chevron-down'} text={more ? 'عرض أقل' : `${tr('عرض المزيد')} (${homeIds.length - 6})`} onPress={() => setMore(!more)} />}
       </View>
-      <Section icon="book" text="السور" sub="114 سورة" />
+      <Section icon="book" text="السور" sub="114 سورة">
+        <Chip icon="cloud-download-outline" text="المصحف كامل" onPress={downloadAll} />
+      </Section>
+      {bulkBar}
       </>}
     </View>
   );
 
-  const list = (items, header, empty) => (
-    <FlatList data={items} keyExtractor={(k) => k} renderItem={row} ListHeaderComponent={header} initialNumToRender={8} windowSize={3} maxToRenderPerBatch={6} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
+  const list = (items, header, empty, render = row) => (
+    <FlatList data={items} keyExtractor={(k) => k} renderItem={render} ListHeaderComponent={header} initialNumToRender={8} windowSize={3} maxToRenderPerBatch={6} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false}
       contentContainerStyle={{ paddingHorizontal: 16, paddingBottom: 24 }} ListEmptyComponent={<View style={{ marginTop: 40 }}>{typeof empty === 'string' ? <Text style={[S, { textAlign: 'center' }]}>{empty}</Text> : empty}</View>} />
   );
-  const saved = data[tab];
+  const saved = data[tab] || [];
   const libIds = [...new Set(saved.map((k) => k.split(':')[0]))];
   const libFilter = libIds.includes(libRec) ? libRec : '';
   const libItems = libFilter ? saved.filter((k) => k.startsWith(libFilter + ':')) : saved;
   const size = useMemo(() => {
     let n = 0;
-    if (FS) data.downs.forEach((k) => { try { n += localFile(k).size || 0; } catch (e) {} });
+    if (FS) new Set([...data.downs, ...(data.heard || [])]).forEach((k) => { try { n += localFile(k).size || 0; } catch (e) {} });
     return (n / 1048576).toFixed(n ? 1 : 0);
-  }, [data.downs]);
+  }, [data.downs, data.heard, Object.keys(prog).length]);
   const stat = (icon, value, label) => (
     <View style={{ flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: 20, backgroundColor: '#ffffff1c' }}>
       <Ionicons name={icon} size={20} color="#fff" />
@@ -1186,11 +1406,14 @@ function Main() {
         <Text style={[T, { color: '#fff', fontFamily: FQ, fontSize: 30 }]}>مكتبتي</Text>
         <View style={{ flexDirection: 'row-reverse', gap: 8, marginTop: 10 }}>
           {stat('heart', data.favs.length, 'المفضلة')}
+          {stat('time', (data.heard || []).length, 'سمعتها')}
           {stat('cloud-done', data.downs.length, 'التحميلات')}
           {stat('save', size, 'ميغا')}
         </View>
       </View>
-      <Segment value={tab} onChange={(v) => { setTab(v); setLibRec(''); }} items={[['favs', 'المفضلة', 'heart'], ['downs', 'التحميلات', 'cloud-done']]} />
+      <Segment value={tab} onChange={(v) => { setTab(v); setLibRec(''); }} items={[['favs', 'المفضلة', 'heart'], ['heard', 'سمعتها', 'time'], ['downs', 'التحميلات', 'cloud-done']]} />
+      {bulkBar}
+      {tab === 'heard' && saved.length > 0 && <View style={{ alignItems: 'center', marginBottom: 12 }}><Pill text="مسح السجل" onPress={clearHeard} /></View>}
       {libIds.length > 1 && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }} contentContainerStyle={{ flexDirection: 'row-reverse', flexGrow: 1, gap: 8 }}>
           <Pill text="الكل" on={!libFilter} onPress={() => setLibRec('')} />
@@ -1205,16 +1428,16 @@ function Main() {
   );
   const libEmpty = (
     <View style={{ alignItems: 'center', gap: 14 }}>
-      <Star size={110} color={C.gold}><Ionicons name={tab === 'favs' ? 'heart-outline' : 'cloud-download-outline'} size={42} color={C.gold} /></Star>
-      <Text style={[S, { textAlign: 'center' }]}>{tab === 'favs' ? 'اضغط القلب بجانب أي سورة لتظهر هنا.' : 'اضغط السحابة بجانب أي سورة لتحميلها.'}</Text>
+      <Star size={110} color={C.gold}><Ionicons name={tab === 'favs' ? 'heart-outline' : tab === 'heard' ? 'time-outline' : 'cloud-download-outline'} size={42} color={C.gold} /></Star>
+      <Text style={[S, { textAlign: 'center' }]}>{tab === 'favs' ? 'اضغط القلب بجانب أي سورة لتظهر هنا.' : tab === 'heard' ? 'السور اللي تسمعها غادي تبان هنا.' : 'اضغط السحابة بجانب أي سورة لتحميلها.'}</Text>
       <Chip on icon="book" text="تصفح السور" onPress={() => go(HOME)} />
     </View>
   );
-  const look = [data.favs, data.downs, data.dark, data.accent, data.lang, data.font, ready, width];
+  const look = [data.favs, data.downs, data.heard, prog, bulk, data.dark, data.accent, data.lang, data.font, ready, width];
   const pages = {
-    adhan: useMemo(() => (ready ? <Adhan data={data} setData={setData} quran={player} /> : null), [ready, data.place, data.method, data.voice, data.adhanOn, data.adhanUrl, data.fajr, data.live, data.times, data.notif, data.dark, data.accent, data.lang, data.font]),
-    home: useMemo(() => list(query ? found : all, homeHead, 'لا توجد سورة بهذا الاسم.'), [query, ...look, data.home, data.last, data.times, data.place, data.khatma, reciter, track, busy, more, edit]),
-    library: useMemo(() => (later ? list(libItems, libHead, libEmpty) : null), [...look, track, busy, tab, libRec, later]),
+    adhan: useMemo(() => (ready ? <Adhan data={data} setData={setData} quran={player} /> : null), [ready, data.place, data.method, data.voice, data.adhanOn, data.adhanUrl, data.fajr, data.live, data.remind, data.pre, data.muted, data.times, data.notif, data.dark, data.accent, data.lang, data.font]),
+    home: useMemo(() => list(query ? found : all, homeHead, 'لا توجد سورة بهذا الاسم.'), [query, ...look, data.home, data.last, data.times, data.place, data.khatma, reciter, track, more, edit]),
+    library: useMemo(() => (later ? list(libItems, libHead, libEmpty, tab === 'heard' ? heardRow : row) : null), [...look, track, tab, libRec, later, data.keep]),
   };
 
   const now = track && info(track);
@@ -1322,7 +1545,7 @@ function Main() {
               </View>
               <View style={{ flexDirection: 'row-reverse', gap: 8, marginTop: 12 }}>
                 {action('repeat', 'تكرار', data.repeat, () => setData((d) => ({ ...d, repeat: !d.repeat })))}
-                {action(data.downs.includes(track) ? 'checkmark-circle' : 'cloud-download-outline', 'تحميل', data.downs.includes(track), () => download(track), busy.includes(track))}
+                {action(data.downs.includes(track) ? 'checkmark-circle' : prog[track] !== undefined ? 'close-circle' : 'cloud-download-outline', prog[track] !== undefined ? prog[track] + '% إلغاء' : 'تحميل', data.downs.includes(track), () => download(track))}
                 {action('book-outline', 'عرض الآيات', false, () => setVerses('player'))}
               </View>
               <View style={[ROW, { marginTop: 12, padding: 10, gap: 8, borderRadius: 24, backgroundColor: C.card }]}>
